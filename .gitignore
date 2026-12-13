@@ -1,0 +1,9 @@
+build/
+*.pdb
+*.obj
+*.exp
+*.o
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
