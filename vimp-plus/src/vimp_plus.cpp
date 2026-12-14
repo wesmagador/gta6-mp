@@ -38,6 +38,13 @@ constexpr size_t kVoiceSampleRate = 8000;
 constexpr size_t kVoiceFrameSamples = 160;  // 20 ms at 8 kHz
 constexpr size_t kMaxRosterEntries = 24;
 
+enum VoiceMode : int {
+    VOICE_OFF = 0,
+    VOICE_PTT = 1,
+    VOICE_OPEN = 2,
+    VOICE_COUNT = 3,
+};
+
 #pragma pack(push, 1)
 struct VmpHeader {
     char magic[4];
@@ -100,6 +107,7 @@ struct VmpLeave {
 HMODULE g_module = nullptr;
 std::string g_baseDir;
 std::string g_iniPath;
+std::string g_plusIniPath;
 std::string g_kvpPath;
 std::string g_serverHost = "cloud.kaliw.com.br";
 std::string g_serverPort = "7757";
@@ -107,7 +115,8 @@ std::string g_playerName = "Player";
 uint32_t g_clientId = 0;
 
 std::atomic<bool> g_running{false};
-std::atomic<bool> g_menuOpen{false};
+std::atomic<bool> g_menuOpen{false};    // F4 Teleport Menu
+std::atomic<bool> g_f3MenuOpen{false};  // F3 Online & Config Menu
 std::atomic<bool> g_chatTyping{false};
 std::atomic<bool> g_chatSubmitReq{false};
 std::atomic<bool> g_localSpeaking{false};
@@ -115,6 +124,30 @@ std::atomic<bool> g_localInVeh{false};
 std::atomic<float> g_localX{0.0f};
 std::atomic<float> g_localY{0.0f};
 std::atomic<float> g_localZ{0.0f};
+
+// Live & INI Settings (editable from F3 menu)
+std::atomic<bool> g_onlineEnabled{true};
+std::atomic<bool> g_showPlayersHud{true};
+std::atomic<bool> g_showServerHud{true};
+std::atomic<bool> g_showTags{true};
+std::atomic<bool> g_showChat{true};
+std::atomic<int> g_voiceMode{VOICE_PTT};
+std::atomic<int> g_tagRange{150};
+std::atomic<float> g_uiScale{1.0f};
+std::atomic<bool> g_iniNotices{true};
+std::atomic<int> g_iniMoveIdx{0};  // 0=lead, 1=task, 2=blend, 3=set
+std::atomic<int> g_iniDelayMs{160};
+std::atomic<int> g_iniTeleportM{15};
+std::atomic<bool> g_iniFreeroam{true};
+std::atomic<bool> g_iniFreeroamWanted{false};
+
+constexpr const char* kMoveModes[] = {"lead", "task", "blend", "set"};
+constexpr int kMoveModeCount = 4;
+constexpr float kUiScales[] = {0.75f, 1.00f, 1.25f, 1.50f};
+constexpr int kUiScaleCount = 4;
+constexpr int kF3MenuItems = 14;
+
+int g_f3MenuCursor = 0;
 
 struct RemotePlayerView {
     uint32_t id = 0;
@@ -191,6 +224,41 @@ void popLastUtf8Char(std::string& s) {
     }
 }
 
+void savePlusConfig() {
+    if (g_plusIniPath.empty()) return;
+    WritePrivateProfileStringA("vimp_plus", "online_enabled", g_onlineEnabled.load() ? "1" : "0", g_plusIniPath.c_str());
+    WritePrivateProfileStringA("vimp_plus", "show_players_hud", g_showPlayersHud.load() ? "1" : "0", g_plusIniPath.c_str());
+    WritePrivateProfileStringA("vimp_plus", "show_server_hud", g_showServerHud.load() ? "1" : "0", g_plusIniPath.c_str());
+    WritePrivateProfileStringA("vimp_plus", "show_tags", g_showTags.load() ? "1" : "0", g_plusIniPath.c_str());
+    WritePrivateProfileStringA("vimp_plus", "show_chat", g_showChat.load() ? "1" : "0", g_plusIniPath.c_str());
+    char buf[16]{};
+    std::snprintf(buf, sizeof(buf), "%d", g_voiceMode.load());
+    WritePrivateProfileStringA("vimp_plus", "voice_mode", buf, g_plusIniPath.c_str());
+}
+
+void saveVimpIniSettings() {
+    if (g_iniPath.empty()) return;
+    char buf[32]{};
+
+    std::snprintf(buf, sizeof(buf), "%d", g_tagRange.load());
+    WritePrivateProfileStringA("vimp", "tag_range", buf, g_iniPath.c_str());
+
+    std::snprintf(buf, sizeof(buf), "%.2f", g_uiScale.load());
+    WritePrivateProfileStringA("vimp", "ui_scale", buf, g_iniPath.c_str());
+
+    WritePrivateProfileStringA("vimp", "notices", g_iniNotices.load() ? "1" : "0", g_iniPath.c_str());
+    WritePrivateProfileStringA("vimp", "move", kMoveModes[std::clamp(g_iniMoveIdx.load(), 0, kMoveModeCount - 1)], g_iniPath.c_str());
+
+    std::snprintf(buf, sizeof(buf), "%d", g_iniDelayMs.load());
+    WritePrivateProfileStringA("vimp", "delay_ms", buf, g_iniPath.c_str());
+
+    std::snprintf(buf, sizeof(buf), "%d", g_iniTeleportM.load());
+    WritePrivateProfileStringA("vimp", "teleport_m", buf, g_iniPath.c_str());
+
+    WritePrivateProfileStringA("vimp", "freeroam", g_iniFreeroam.load() ? "1" : "0", g_iniPath.c_str());
+    WritePrivateProfileStringA("vimp", "freeroam_wanted", g_iniFreeroamWanted.load() ? "1" : "0", g_iniPath.c_str());
+}
+
 void loadIniConfig(HMODULE mod) {
     char buf[MAX_PATH]{};
     DWORD n = GetModuleFileNameA(mod, buf, MAX_PATH);
@@ -200,6 +268,7 @@ void loadIniConfig(HMODULE mod) {
         g_baseDir = (s == std::string::npos) ? "" : p.substr(0, s + 1);
     }
     g_iniPath = g_baseDir + "vimp.ini";
+    g_plusIniPath = g_baseDir + "ViMPPlus.ini";
     g_kvpPath = g_baseDir + "vimp-kvp-tp-amigo.txt";
 
     char userBuf[64]{};
@@ -230,12 +299,235 @@ void loadIniConfig(HMODULE mod) {
         }
     }
 
+    // Load vimp.ini editable options
+    g_tagRange.store(std::clamp<int>(GetPrivateProfileIntA("vimp", "tag_range", 150, g_iniPath.c_str()), 50, 500));
+    char scaleBuf[32]{};
+    GetPrivateProfileStringA("vimp", "ui_scale", "1.0", scaleBuf, sizeof(scaleBuf), g_iniPath.c_str());
+    float sc = static_cast<float>(std::atof(scaleBuf));
+    if (sc < 0.5f || sc > 2.0f) sc = 1.0f;
+    g_uiScale.store(std::clamp(sc, 0.75f, 1.50f));
+    g_iniNotices.store(GetPrivateProfileIntA("vimp", "notices", 1, g_iniPath.c_str()) != 0);
+
+    char moveBuf[32]{};
+    GetPrivateProfileStringA("vimp", "move", "lead", moveBuf, sizeof(moveBuf), g_iniPath.c_str());
+    int mIdx = 0;
+    for (int i = 0; i < kMoveModeCount; ++i) {
+        if (_stricmp(trimCopy(moveBuf).c_str(), kMoveModes[i]) == 0) {
+            mIdx = i;
+            break;
+        }
+    }
+    g_iniMoveIdx.store(mIdx);
+    g_iniDelayMs.store(std::clamp<int>(GetPrivateProfileIntA("vimp", "delay_ms", 160, g_iniPath.c_str()), 60, 260));
+    g_iniTeleportM.store(std::clamp<int>(GetPrivateProfileIntA("vimp", "teleport_m", 15, g_iniPath.c_str()), 5, 30));
+    g_iniFreeroam.store(GetPrivateProfileIntA("vimp", "freeroam", 1, g_iniPath.c_str()) != 0);
+    g_iniFreeroamWanted.store(GetPrivateProfileIntA("vimp", "freeroam_wanted", 0, g_iniPath.c_str()) != 0);
+
+    // Load ViMPPlus.ini
+    if (GetFileAttributesA(g_plusIniPath.c_str()) == INVALID_FILE_ATTRIBUTES) {
+        savePlusConfig();
+    } else {
+        g_onlineEnabled.store(GetPrivateProfileIntA("vimp_plus", "online_enabled", 1, g_plusIniPath.c_str()) != 0);
+        g_showPlayersHud.store(GetPrivateProfileIntA("vimp_plus", "show_players_hud", 1, g_plusIniPath.c_str()) != 0);
+        g_showServerHud.store(GetPrivateProfileIntA("vimp_plus", "show_server_hud", 1, g_plusIniPath.c_str()) != 0);
+        g_showTags.store(GetPrivateProfileIntA("vimp_plus", "show_tags", 1, g_plusIniPath.c_str()) != 0);
+        g_showChat.store(GetPrivateProfileIntA("vimp_plus", "show_chat", 1, g_plusIniPath.c_str()) != 0);
+        g_voiceMode.store(std::clamp<int>(
+            GetPrivateProfileIntA("vimp_plus", "voice_mode", VOICE_PTT, g_plusIniPath.c_str()), 0, VOICE_COUNT - 1));
+    }
+
     g_clientId = (GetCurrentProcessId() * 2654435761u) ^ static_cast<uint32_t>(GetTickCount64());
     if (g_clientId == 0) g_clientId = 0x564D5031u;
 }
 
 // ---------------------------------------------------------------------------
-// Dynamic Voice Engine (winmm.dll + G.711 u-law 8kHz mono, Push-to-Talk 'Y')
+// Runtime IAT Hook Manager for vimp.asi (Online toggle, HUD filters, F3 capture)
+// ---------------------------------------------------------------------------
+namespace VimpHooks {
+
+using PfnDrawRect = void (*)(float, float, float, float, uint32_t);
+using PfnDrawText = void (*)(const char*, float, float, float, uint32_t, int);
+using PfnDrawImage = void (*)(int, float, float, float, float, float);
+using PfnGetAsyncKeyState = SHORT(WINAPI*)(int);
+using PfnSendTo = int(WSAAPI*)(SOCKET, const char*, int, int, const struct sockaddr*, int);
+using PfnSend = int(WSAAPI*)(SOCKET, const char*, int, int);
+using PfnRecvFrom = int(WSAAPI*)(SOCKET, char*, int, int, struct sockaddr*, int*);
+using PfnRecv = int(WSAAPI*)(SOCKET, char*, int, int);
+
+struct PatchedSlot {
+    void** slot = nullptr;
+    void* orig = nullptr;
+};
+
+std::mutex g_hookMtx;
+bool g_installed = false;
+std::vector<PatchedSlot> g_patched;
+
+PfnDrawRect g_origDrawRect = nullptr;
+PfnDrawText g_origDrawText = nullptr;
+PfnDrawImage g_origDrawImage = nullptr;
+PfnGetAsyncKeyState g_origGetAsyncKeyState = nullptr;
+PfnSendTo g_origSendTo = nullptr;
+PfnSend g_origSend = nullptr;
+PfnRecvFrom g_origRecvFrom = nullptr;
+PfnRecv g_origRecv = nullptr;
+
+bool shouldSuppressVimpDraw(float x, float y) {
+    if (!g_onlineEnabled.load(std::memory_order_relaxed)) return true;
+    if (!g_showPlayersHud.load(std::memory_order_relaxed) && x >= 0.55f && y <= 0.55f) return true;
+    if (!g_showServerHud.load(std::memory_order_relaxed) && x <= 0.55f && y >= 0.85f) return true;
+    return false;
+}
+
+void hookDrawRect(float x, float y, float w, float h, uint32_t rgba) {
+    if (shouldSuppressVimpDraw(x, y)) return;
+    if (g_origDrawRect) g_origDrawRect(x, y, w, h, rgba);
+}
+
+void hookDrawText(const char* utf8, float x, float y, float size, uint32_t rgba, int align) {
+    if (shouldSuppressVimpDraw(x, y)) return;
+    if (g_origDrawText) g_origDrawText(utf8, x, y, size, rgba, align);
+}
+
+void hookDrawImage(int tex, float x, float y, float w, float h, float opacity) {
+    if (shouldSuppressVimpDraw(x, y)) return;
+    if (g_origDrawImage) g_origDrawImage(tex, x, y, w, h, opacity);
+}
+
+SHORT WINAPI hookGetAsyncKeyState(int vKey) {
+    if (vKey == VK_F3) return 0;
+    if (g_f3MenuOpen.load(std::memory_order_relaxed) ||
+        g_menuOpen.load(std::memory_order_relaxed) ||
+        g_chatTyping.load(std::memory_order_relaxed)) {
+        return 0;
+    }
+    return g_origGetAsyncKeyState ? g_origGetAsyncKeyState(vKey) : 0;
+}
+
+int WSAAPI hookSendTo(SOCKET s, const char* buf, int len, int flags, const struct sockaddr* to, int tolen) {
+    if (!g_onlineEnabled.load(std::memory_order_relaxed)) return len;
+    return g_origSendTo ? g_origSendTo(s, buf, len, flags, to, tolen) : SOCKET_ERROR;
+}
+
+int WSAAPI hookSend(SOCKET s, const char* buf, int len, int flags) {
+    if (!g_onlineEnabled.load(std::memory_order_relaxed)) return len;
+    return g_origSend ? g_origSend(s, buf, len, flags) : SOCKET_ERROR;
+}
+
+int WSAAPI hookRecvFrom(SOCKET s, char* buf, int len, int flags, struct sockaddr* from, int* fromlen) {
+    if (!g_onlineEnabled.load(std::memory_order_relaxed)) {
+        WSASetLastError(WSAEWOULDBLOCK);
+        return SOCKET_ERROR;
+    }
+    return g_origRecvFrom ? g_origRecvFrom(s, buf, len, flags, from, fromlen) : SOCKET_ERROR;
+}
+
+int WSAAPI hookRecv(SOCKET s, char* buf, int len, int flags) {
+    if (!g_onlineEnabled.load(std::memory_order_relaxed)) {
+        WSASetLastError(WSAEWOULDBLOCK);
+        return SOCKET_ERROR;
+    }
+    return g_origRecv ? g_origRecv(s, buf, len, flags) : SOCKET_ERROR;
+}
+
+bool patchSlot(void** slot, void* newFn, void** outOrig) {
+    if (!slot || !newFn) return false;
+    void* cur = *slot;
+    if (cur == newFn) return false;
+    DWORD oldProt = 0;
+    if (!VirtualProtect(slot, sizeof(void*), PAGE_READWRITE, &oldProt)) return false;
+    if (outOrig && !*outOrig) *outOrig = cur;
+    *slot = newFn;
+    DWORD tmp = 0;
+    VirtualProtect(slot, sizeof(void*), oldProt, &tmp);
+    g_patched.push_back(PatchedSlot{slot, cur});
+    return true;
+}
+
+void ensureInstalled() {
+    if (g_installed) return;
+    HMODULE vimpMod = GetModuleHandleA("vimp.asi");
+    if (!vimpMod) return;
+
+    std::lock_guard<std::mutex> lk(g_hookMtx);
+    if (g_installed) return;
+
+    auto* base = reinterpret_cast<uint8_t*>(vimpMod);
+    auto* dos = reinterpret_cast<IMAGE_DOS_HEADER*>(base);
+    if (dos->e_magic != IMAGE_DOS_SIGNATURE) return;
+    auto* nt = reinterpret_cast<IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    if (nt->Signature != IMAGE_NT_SIGNATURE) return;
+
+    const auto& dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (dir.VirtualAddress == 0 || dir.Size == 0) return;
+
+    HMODULE vhMod = GetModuleHandleA("ViceHook.dll");
+    HMODULE u32Mod = GetModuleHandleA("USER32.dll");
+    HMODULE wsMod = GetModuleHandleA("WS2_32.dll");
+
+    void* addrDrawRect = vhMod ? reinterpret_cast<void*>(GetProcAddress(vhMod, "drawRect")) : nullptr;
+    void* addrDrawText = vhMod ? reinterpret_cast<void*>(GetProcAddress(vhMod, "drawText")) : nullptr;
+    void* addrDrawImg = vhMod ? reinterpret_cast<void*>(GetProcAddress(vhMod, "drawImage")) : nullptr;
+    void* addrKey = u32Mod ? reinterpret_cast<void*>(GetProcAddress(u32Mod, "GetAsyncKeyState")) : nullptr;
+    void* addrSendTo = wsMod ? reinterpret_cast<void*>(GetProcAddress(wsMod, "sendto")) : nullptr;
+    void* addrSend = wsMod ? reinterpret_cast<void*>(GetProcAddress(wsMod, "send")) : nullptr;
+    void* addrRecvFrom = wsMod ? reinterpret_cast<void*>(GetProcAddress(wsMod, "recvfrom")) : nullptr;
+    void* addrRecv = wsMod ? reinterpret_cast<void*>(GetProcAddress(wsMod, "recv")) : nullptr;
+
+    auto* desc = reinterpret_cast<IMAGE_IMPORT_DESCRIPTOR*>(base + dir.VirtualAddress);
+    for (; desc->Name != 0; ++desc) {
+        if (desc->FirstThunk == 0) continue;
+        auto* thunk = reinterpret_cast<IMAGE_THUNK_DATA64*>(base + desc->FirstThunk);
+        for (; thunk->u1.Function != 0; ++thunk) {
+            void* fn = reinterpret_cast<void*>(thunk->u1.Function);
+            auto** slot = reinterpret_cast<void**>(&thunk->u1.Function);
+
+            if (addrDrawRect && fn == addrDrawRect) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookDrawRect), reinterpret_cast<void**>(&g_origDrawRect));
+            } else if (addrDrawText && fn == addrDrawText) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookDrawText), reinterpret_cast<void**>(&g_origDrawText));
+            } else if (addrDrawImg && fn == addrDrawImg) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookDrawImage), reinterpret_cast<void**>(&g_origDrawImage));
+            } else if (addrKey && fn == addrKey) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookGetAsyncKeyState), reinterpret_cast<void**>(&g_origGetAsyncKeyState));
+            } else if (addrSendTo && fn == addrSendTo) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookSendTo), reinterpret_cast<void**>(&g_origSendTo));
+            } else if (addrSend && fn == addrSend) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookSend), reinterpret_cast<void**>(&g_origSend));
+            } else if (addrRecvFrom && fn == addrRecvFrom) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookRecvFrom), reinterpret_cast<void**>(&g_origRecvFrom));
+            } else if (addrRecv && fn == addrRecv) {
+                patchSlot(slot, reinterpret_cast<void*>(&hookRecv), reinterpret_cast<void**>(&g_origRecv));
+            }
+        }
+    }
+
+    g_installed = true;
+}
+
+void restore() {
+    std::lock_guard<std::mutex> lk(g_hookMtx);
+    if (!GetModuleHandleA("vimp.asi")) {
+        g_patched.clear();
+        g_installed = false;
+        return;
+    }
+    for (const auto& ps : g_patched) {
+        DWORD oldProt = 0;
+        if (VirtualProtect(ps.slot, sizeof(void*), PAGE_READWRITE, &oldProt)) {
+            *ps.slot = ps.orig;
+            DWORD tmp = 0;
+            VirtualProtect(ps.slot, sizeof(void*), oldProt, &tmp);
+        }
+    }
+    g_patched.clear();
+    g_installed = false;
+}
+
+}  // namespace VimpHooks
+
+// ---------------------------------------------------------------------------
+// Dynamic Voice Engine (winmm.dll + G.711 u-law 8kHz mono, PTT 'Y' / Open Mic)
 // ---------------------------------------------------------------------------
 namespace VoiceEngine {
 
@@ -333,7 +625,7 @@ std::unordered_map<uint32_t, SpeakerBuffer> g_rxAudio;
 uint32_t g_voiceSeq = 1;
 
 void enqueueRemoteAudio(uint32_t playerId, const uint8_t* ulawData, uint16_t count) {
-    if (!ulawData || count == 0) return;
+    if (!ulawData || count == 0 || !g_onlineEnabled.load() || g_voiceMode.load() == VOICE_OFF) return;
     if (count > kVoiceFrameSamples) count = static_cast<uint16_t>(kVoiceFrameSamples);
 
     std::lock_guard<std::mutex> lk(g_rxMtx);
@@ -380,9 +672,14 @@ void captureThreadEntry() {
     }
     g_mm.inStart(hIn);
 
+    ULONGLONG hangoverUntilMs = 0;
+
     while (g_running.load()) {
         WaitForSingleObject(ev, 60);
         if (!g_running.load()) break;
+
+        int vmode = g_voiceMode.load();
+        bool online = g_onlineEnabled.load();
 
         for (int i = 0; i < kNumBufs; ++i) {
             if ((hdrs[i].dwFlags & WHDR_DONE) == 0) continue;
@@ -390,8 +687,26 @@ void captureThreadEntry() {
             uint32_t sc = static_cast<uint32_t>(hdrs[i].dwBytesRecorded / sizeof(int16_t));
             if (sc > kVoiceFrameSamples) sc = static_cast<uint32_t>(kVoiceFrameSamples);
 
-            bool active = (sc > 0) && gameHasFocus() && !g_chatTyping.load() && !g_menuOpen.load() &&
-                          ((GetAsyncKeyState('Y') & 0x8000) != 0);
+            bool active = false;
+            ULONGLONG tNow = GetTickCount64();
+            if (online && sc > 0 && vmode == VOICE_PTT) {
+                active = gameHasFocus() && !g_chatTyping.load() && !g_menuOpen.load() && !g_f3MenuOpen.load() &&
+                         ((GetAsyncKeyState('Y') & 0x8000) != 0);
+            } else if (online && sc > 0 && vmode == VOICE_OPEN) {
+                double sumSq = 0.0;
+                for (uint32_t s = 0; s < sc; ++s) {
+                    double v = static_cast<double>(bufs[i][s]);
+                    sumSq += v * v;
+                }
+                double rms = std::sqrt(sumSq / static_cast<double>(sc));
+                if (rms >= 420.0) {
+                    hangoverUntilMs = tNow + 320;
+                    active = true;
+                } else if (tNow < hangoverUntilMs) {
+                    active = true;
+                }
+            }
+
             g_localSpeaking.store(active);
 
             if (active && sc > 0) {
@@ -462,6 +777,15 @@ void playbackThreadEntry() {
     }
 
     while (g_running.load()) {
+        if (!g_onlineEnabled.load() || g_voiceMode.load() == VOICE_OFF) {
+            {
+                std::lock_guard<std::mutex> lk(g_rxMtx);
+                g_rxAudio.clear();
+            }
+            Sleep(50);
+            continue;
+        }
+
         int freeSlot = -1;
         for (int i = 0; i < kNumBufs; ++i) {
             if (hdrs[i].dwFlags & WHDR_DONE) {
@@ -534,6 +858,7 @@ void networkThreadEntry() {
     int serverAddrLen = 0;
     ULONGLONG lastResolveMs = 0;
     ULONGLONG lastStateMs = 0;
+    bool wasOnline = g_onlineEnabled.load();
 
     auto ensureSocket = [&]() -> bool {
         if (sock != INVALID_SOCKET && serverAddrLen > 0) return true;
@@ -561,8 +886,44 @@ void networkThreadEntry() {
         return sock != INVALID_SOCKET;
     };
 
+    auto sendLeavePacket = [&]() {
+        if (sock != INVALID_SOCKET && serverAddrLen > 0) {
+            VmpLeave lv{};
+            std::memcpy(lv.h.magic, "VMP+", 4);
+            lv.h.ver = VMP_PROTO_VER;
+            lv.h.type = TYPE_LEAVE;
+            lv.clientId = g_clientId;
+            sendto(sock, reinterpret_cast<const char*>(&lv), sizeof(lv), 0,
+                   reinterpret_cast<const sockaddr*>(&serverAddr), serverAddrLen);
+        }
+    };
+
     uint8_t rxBuf[2048]{};
     while (g_running.load()) {
+        bool online = g_onlineEnabled.load();
+        if (!online) {
+            if (wasOnline) {
+                wasOnline = false;
+                sendLeavePacket();
+                {
+                    std::lock_guard<std::mutex> lk(g_rosterMtx);
+                    g_vmpRoster.clear();
+                }
+                {
+                    std::lock_guard<std::mutex> lk(g_outMtx);
+                    g_outChats.clear();
+                    g_outVoice.clear();
+                }
+            }
+            if (sock != INVALID_SOCKET) {
+                int n = 0;
+                while (recvfrom(sock, reinterpret_cast<char*>(rxBuf), sizeof(rxBuf), 0, nullptr, nullptr) > 0 && n++ < 16) {}
+            }
+            Sleep(100);
+            continue;
+        }
+        wasOnline = true;
+
         if (!ensureSocket()) {
             Sleep(250);
             continue;
@@ -695,16 +1056,8 @@ void networkThreadEntry() {
         Sleep(15);
     }
 
-    if (sock != INVALID_SOCKET && serverAddrLen > 0) {
-        VmpLeave lv{};
-        std::memcpy(lv.h.magic, "VMP+", 4);
-        lv.h.ver = VMP_PROTO_VER;
-        lv.h.type = TYPE_LEAVE;
-        lv.clientId = g_clientId;
-        sendto(sock, reinterpret_cast<const char*>(&lv), sizeof(lv), 0,
-               reinterpret_cast<const sockaddr*>(&serverAddr), serverAddrLen);
-        closesocket(sock);
-    }
+    sendLeavePacket();
+    if (sock != INVALID_SOCKET) closesocket(sock);
     WSACleanup();
 }
 
@@ -781,6 +1134,10 @@ void parseKvpFile() {
 void kvpThreadEntry() {
     FILETIME lastFt{};
     while (g_running.load()) {
+        if (!g_onlineEnabled.load()) {
+            Sleep(400);
+            continue;
+        }
         WIN32_FILE_ATTRIBUTE_DATA fad{};
         if (GetFileAttributesExA(g_kvpPath.c_str(), GetFileExInfoStandard, &fad)) {
             if (fad.ftLastWriteTime.dwLowDateTime != lastFt.dwLowDateTime ||
@@ -795,6 +1152,8 @@ void kvpThreadEntry() {
 
 std::vector<RemotePlayerView> buildMergedRoster(bool advanceInterp) {
     std::vector<RemotePlayerView> out;
+    if (!g_onlineEnabled.load()) return out;
+
     ULONGLONG now = GetTickCount64();
     std::lock_guard<std::mutex> lk(g_rosterMtx);
 
@@ -841,15 +1200,109 @@ std::vector<RemotePlayerView> buildMergedRoster(bool advanceInterp) {
 }
 
 // ---------------------------------------------------------------------------
-// HUD Rendering: Name Tags, Chat (T), Voice Indicator (Y), Teleport Menu (F4)
+// F3 Menu Adjustment Helper
+// ---------------------------------------------------------------------------
+void adjustF3MenuItem(int item, int dir) {
+    switch (item) {
+        case 0: {
+            bool next = !g_onlineEnabled.load();
+            g_onlineEnabled.store(next);
+            if (!next) {
+                g_menuOpen.store(false);
+                g_chatTyping.store(false);
+            }
+            savePlusConfig();
+            showNotification(next ? "Online VI:MP ATIVADO (reconectando...)" : "Online VI:MP DESATIVADO (modo offline)");
+            break;
+        }
+        case 1:
+            g_showPlayersHud.store(!g_showPlayersHud.load());
+            savePlusConfig();
+            break;
+        case 2:
+            g_showServerHud.store(!g_showServerHud.load());
+            savePlusConfig();
+            break;
+        case 3:
+            g_showTags.store(!g_showTags.load());
+            savePlusConfig();
+            break;
+        case 4:
+            g_tagRange.store(std::clamp(g_tagRange.load() + dir * 25, 50, 500));
+            saveVimpIniSettings();
+            break;
+        case 5:
+            g_showChat.store(!g_showChat.load());
+            if (!g_showChat.load()) g_chatTyping.store(false);
+            savePlusConfig();
+            break;
+        case 6: {
+            int cur = g_voiceMode.load();
+            int next = (cur + dir + VOICE_COUNT) % VOICE_COUNT;
+            g_voiceMode.store(next);
+            savePlusConfig();
+            break;
+        }
+        case 7: {
+            float cur = g_uiScale.load();
+            int idx = 1;
+            float best = 999.0f;
+            for (int i = 0; i < kUiScaleCount; ++i) {
+                float d = std::fabs(kUiScales[i] - cur);
+                if (d < best) {
+                    best = d;
+                    idx = i;
+                }
+            }
+            int nextIdx = (idx + dir + kUiScaleCount) % kUiScaleCount;
+            g_uiScale.store(kUiScales[nextIdx]);
+            saveVimpIniSettings();
+            break;
+        }
+        case 8:
+            g_iniNotices.store(!g_iniNotices.load());
+            saveVimpIniSettings();
+            break;
+        case 9:
+            g_iniMoveIdx.store((g_iniMoveIdx.load() + dir + kMoveModeCount) % kMoveModeCount);
+            saveVimpIniSettings();
+            break;
+        case 10:
+            g_iniDelayMs.store(std::clamp(g_iniDelayMs.load() + dir * 20, 60, 260));
+            saveVimpIniSettings();
+            break;
+        case 11:
+            g_iniTeleportM.store(std::clamp(g_iniTeleportM.load() + dir * 2, 5, 30));
+            saveVimpIniSettings();
+            break;
+        case 12:
+            g_iniFreeroam.store(!g_iniFreeroam.load());
+            saveVimpIniSettings();
+            break;
+        case 13:
+            g_iniFreeroamWanted.store(!g_iniFreeroamWanted.load());
+            saveVimpIniSettings();
+            break;
+        default:
+            break;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// HUD Rendering: Name Tags, Chat (T), Voice Indicator (Y), Menus (F3 & F4)
 // ---------------------------------------------------------------------------
 void drawNameTags(const std::vector<RemotePlayerView>& players, float mx, float my, float mz) {
+    if (!g_onlineEnabled.load() || !g_showTags.load()) return;
+
+    float maxDist = static_cast<float>(g_tagRange.load());
+    float sc = g_uiScale.load();
+
     for (const auto& p : players) {
         float dx = p.x - mx;
         float dy = p.y - my;
         float dz = p.z - mz;
         float dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-        if (dist > 180.0f) continue;
+        if (dist > maxDist) continue;
 
         Vector3 headPos{p.x, p.y, p.z + (p.inVeh ? 1.05f : 1.12f), 0.0f};
         float sx = 0.0f, sy = 0.0f;
@@ -865,20 +1318,24 @@ void drawNameTags(const std::vector<RemotePlayerView>& players, float mx, float 
         }
 
         float textLen = static_cast<float>(std::strlen(label));
-        float boxW = std::clamp(0.036f + textLen * 0.0062f, 0.065f, 0.220f);
-        float boxH = 0.023f;
+        float boxW = std::clamp((0.036f + textLen * 0.0062f) * sc, 0.065f, 0.280f);
+        float boxH = 0.023f * sc;
         float bx = sx - boxW * 0.5f;
         float by = sy - boxH * 0.5f;
 
         drawRect(bx, by, boxW, boxH, 0x090D18D4u);
         drawRect(bx, by, boxW, 0.0022f, p.speaking ? 0x22C55EFFu : 0x38BDF8FFu);
-        drawText(label, sx, by + 0.0025f, 0.0145f, p.speaking ? 0x4ADE80FFu : 0xF8FAFCFFu, 1);
+        drawText(label, sx, by + 0.0025f * sc, 0.0145f * sc, p.speaking ? 0x4ADE80FFu : 0xF8FAFCFFu, 1);
     }
 }
 
 void drawChatAndVoiceHud(const std::vector<RemotePlayerView>& players) {
+    if (!g_onlineEnabled.load()) return;
+
     ULONGLONG now = GetTickCount64();
     bool typing = g_chatTyping.load();
+    bool serverHud = g_showServerHud.load();
+    float sc = g_uiScale.load();
 
     // Voice Indicator (Bottom-Left)
     bool localSpk = g_localSpeaking.load();
@@ -891,23 +1348,29 @@ void drawChatAndVoiceHud(const std::vector<RemotePlayerView>& players) {
     }
 
     float vx = 0.015f;
-    float vy = 0.875f;
+    float vy = serverHud ? 0.875f : 0.925f;
     if (localSpk) {
-        drawRect(vx, vy, 0.145f, 0.024f, 0x0B1F14E6u);
-        drawRect(vx, vy, 0.003f, 0.024f, 0x22C55EFFu);
-        drawText("VOZ ATIVA [Y]", vx + 0.008f, vy + 0.003f, 0.0145f, 0x4ADE80FFu, 0);
+        const char* micTag = (g_voiceMode.load() == VOICE_OPEN) ? "VOZ ATIVA [MIC]" : "VOZ ATIVA [Y]";
+        drawRect(vx, vy, 0.145f * sc, 0.024f * sc, 0x0B1F14E6u);
+        drawRect(vx, vy, 0.003f, 0.024f * sc, 0x22C55EFFu);
+        drawText(micTag, vx + 0.008f, vy + 0.003f * sc, 0.0145f * sc, 0x4ADE80FFu, 0);
     } else if (!remoteSpk.empty()) {
         char buf[64]{};
         std::snprintf(buf, sizeof(buf), "FALANDO: %s", remoteSpk.c_str());
-        drawRect(vx, vy, 0.190f, 0.024f, 0x0B1526E6u);
-        drawRect(vx, vy, 0.003f, 0.024f, 0x38BDF8FFu);
-        drawText(buf, vx + 0.008f, vy + 0.003f, 0.0145f, 0x38BDF8FFu, 0);
-    } else {
-        drawRect(vx, vy, 0.175f, 0.021f, 0x090D18A8u);
-        drawText("[T] Chat   [Y] Voz   [F4] TP", vx + 0.007f, vy + 0.002f, 0.0130f, 0xCBD5E1FFu, 0);
+        drawRect(vx, vy, 0.190f * sc, 0.024f * sc, 0x0B1526E6u);
+        drawRect(vx, vy, 0.003f, 0.024f * sc, 0x38BDF8FFu);
+        drawText(buf, vx + 0.008f, vy + 0.003f * sc, 0.0145f * sc, 0x38BDF8FFu, 0);
+    } else if (serverHud) {
+        const char* hint = (g_voiceMode.load() == VOICE_OPEN)
+                               ? "[F3] Menu  [F4] TP  [T] Chat  [MIC]"
+                               : "[F3] Menu  [F4] TP  [T] Chat  [Y] Voz";
+        drawRect(vx, vy, 0.215f * sc, 0.021f * sc, 0x090D18A8u);
+        drawText(hint, vx + 0.007f, vy + 0.002f * sc, 0.0130f * sc, 0xCBD5E1FFu, 0);
     }
 
-    // Chat Messages + Input Box (Above bottom-left badge)
+    if (!g_showChat.load() && !typing) return;
+
+    // Chat Messages + Input Box
     std::vector<ChatLine> lines;
     std::string inputSnap;
     ULONGLONG lastRx = 0;
@@ -925,9 +1388,9 @@ void drawChatAndVoiceHud(const std::vector<RemotePlayerView>& players) {
         size_t visCount = lines.size() - startIdx;
 
         float cx = 0.015f;
-        float rowH = 0.021f;
-        float chatW = 0.340f;
-        float baseBottomY = typing ? 0.835f : 0.865f;
+        float rowH = 0.021f * sc;
+        float chatW = 0.340f * sc;
+        float baseBottomY = (serverHud ? 0.865f : 0.915f) - (typing ? 0.032f : 0.0f);
 
         if (visCount > 0) {
             float boxH = static_cast<float>(visCount) * rowH + 0.008f;
@@ -940,22 +1403,22 @@ void drawChatAndVoiceHud(const std::vector<RemotePlayerView>& players) {
                 char formatted[200]{};
                 std::snprintf(formatted, sizeof(formatted), "%s: %s", l.sender.c_str(), l.text.c_str());
                 drawText(formatted, cx + 0.008f, topY + 0.003f + static_cast<float>(i) * rowH,
-                         0.0138f, 0xF1F5F9FFu, 0);
+                         0.0138f * sc, 0xF1F5F9FFu, 0);
             }
         }
 
         if (typing) {
-            float iy = 0.840f;
-            drawRect(cx, iy, chatW, 0.028f, 0x0F172AF0u);
+            float iy = baseBottomY + 0.005f;
+            drawRect(cx, iy, chatW, 0.028f * sc, 0x0F172AF0u);
             drawRect(cx, iy, chatW, 0.002f, 0x38BDF8FFu);
             std::string prompt = "CHAT> " + inputSnap + "_";
-            drawText(prompt.c_str(), cx + 0.008f, iy + 0.0045f, 0.0145f, 0xFFFFFFFFu, 0);
+            drawText(prompt.c_str(), cx + 0.008f, iy + 0.0045f * sc, 0.0145f * sc, 0xFFFFFFFFu, 0);
         }
     }
 }
 
 void drawTeleportMenu(const std::vector<RemotePlayerView>& players, float mx, float my, float mz) {
-    if (!g_menuOpen.load()) return;
+    if (!g_menuOpen.load() || !g_onlineEnabled.load()) return;
 
     int total = static_cast<int>(players.size());
     if (total > 0 && g_menuIdx >= total) g_menuIdx = total - 1;
@@ -1012,6 +1475,126 @@ void drawTeleportMenu(const std::vector<RemotePlayerView>& players, float mx, fl
              x + mw * 0.5f, y + totalH - 0.022f, 0.0128f, 0x94A3B8FFu, 1);
 }
 
+void drawF3ConfigMenu() {
+    if (!g_f3MenuOpen.load()) return;
+
+    float mw = 0.340f;
+    float rowH = 0.027f;
+    float headerH = 0.040f;
+    float footerH = 0.030f;
+    float totalH = headerH + static_cast<float>(kF3MenuItems) * rowH + footerH;
+    float x = 0.5f - mw * 0.5f;
+    float y = 0.16f;
+
+    drawRect(x, y, mw, totalH, 0x090D18EDu);
+    drawRect(x, y, mw, headerH, 0x161F36F5u);
+    drawRect(x, y, mw, 0.003f, 0x38BDF8FFu);
+    drawText("MENU ONLINE VI:MP [F3]", x + mw * 0.5f, y + 0.009f, 0.0170f, 0xF8FAFCFFu, 1);
+
+    float ry = y + headerH + 0.004f;
+    for (int i = 0; i < kF3MenuItems; ++i) {
+        bool sel = (i == g_f3MenuCursor);
+        if (sel) {
+            drawRect(x + 0.005f, ry, mw - 0.010f, rowH - 0.002f, 0x38BDF844u);
+            drawRect(x + 0.005f, ry, 0.003f, rowH - 0.002f, 0xEC4899FFu);
+        }
+
+        const char* left = "";
+        char right[48]{};
+        uint32_t rightCol = 0x38BDF8FFu;
+
+        switch (i) {
+            case 0:
+                left = "Modo Online";
+                std::snprintf(right, sizeof(right), "%s", g_onlineEnabled.load() ? "ATIVO" : "DESATIVADO");
+                rightCol = g_onlineEnabled.load() ? 0x4ADE80FFu : 0xF87171FFu;
+                break;
+            case 1:
+                left = "HUD Players (Topo Dir.)";
+                std::snprintf(right, sizeof(right), "%s", g_showPlayersHud.load() ? "MOSTRAR" : "OCULTAR");
+                rightCol = g_showPlayersHud.load() ? 0x4ADE80FFu : 0xFBBF24FFu;
+                break;
+            case 2:
+                left = "HUD Servidor (Baixo Esq.)";
+                std::snprintf(right, sizeof(right), "%s", g_showServerHud.load() ? "MOSTRAR" : "OCULTAR");
+                rightCol = g_showServerHud.load() ? 0x4ADE80FFu : 0xFBBF24FFu;
+                break;
+            case 3:
+                left = "Nomes na Cabeca (Tags)";
+                std::snprintf(right, sizeof(right), "%s", g_showTags.load() ? "MOSTRAR" : "OCULTAR");
+                rightCol = g_showTags.load() ? 0x4ADE80FFu : 0xFBBF24FFu;
+                break;
+            case 4:
+                left = "Alcance das Tags";
+                std::snprintf(right, sizeof(right), "%d m", g_tagRange.load());
+                break;
+            case 5:
+                left = "Chat de Texto [T]";
+                std::snprintf(right, sizeof(right), "%s", g_showChat.load() ? "ATIVO" : "OCULTO");
+                rightCol = g_showChat.load() ? 0x4ADE80FFu : 0xFBBF24FFu;
+                break;
+            case 6: {
+                left = "Chat de Voz";
+                int vm = g_voiceMode.load();
+                if (vm == VOICE_PTT) {
+                    std::snprintf(right, sizeof(right), "PTT [Y]");
+                    rightCol = 0x4ADE80FFu;
+                } else if (vm == VOICE_OPEN) {
+                    std::snprintf(right, sizeof(right), "MIC ABERTO");
+                    rightCol = 0x38BDF8FFu;
+                } else {
+                    std::snprintf(right, sizeof(right), "DESLIGADO");
+                    rightCol = 0xF87171FFu;
+                }
+                break;
+            }
+            case 7:
+                left = "Escala UI ViMP+";
+                std::snprintf(right, sizeof(right), "%.2fx", g_uiScale.load());
+                break;
+            case 8:
+                left = "Avisos / Notices (INI)";
+                std::snprintf(right, sizeof(right), "%s", g_iniNotices.load() ? "SIM" : "NAO");
+                rightCol = 0xCBD5E1FFu;
+                break;
+            case 9:
+                left = "Movimento (INI)";
+                std::snprintf(right, sizeof(right), "%s", kMoveModes[std::clamp(g_iniMoveIdx.load(), 0, kMoveModeCount - 1)]);
+                rightCol = 0xCBD5E1FFu;
+                break;
+            case 10:
+                left = "Atraso Interp. (INI)";
+                std::snprintf(right, sizeof(right), "%d ms", g_iniDelayMs.load());
+                rightCol = 0xCBD5E1FFu;
+                break;
+            case 11:
+                left = "Dist. Teleporte (INI)";
+                std::snprintf(right, sizeof(right), "%d m", g_iniTeleportM.load());
+                rightCol = 0xCBD5E1FFu;
+                break;
+            case 12:
+                left = "Freeroam / Spawn (INI)";
+                std::snprintf(right, sizeof(right), "%s", g_iniFreeroam.load() ? "LIGADO" : "DESLIGADO");
+                rightCol = 0xCBD5E1FFu;
+                break;
+            case 13:
+                left = "Policia Freeroam (INI)";
+                std::snprintf(right, sizeof(right), "%s", g_iniFreeroamWanted.load() ? "LIGADA" : "DESLIGADA");
+                rightCol = 0xCBD5E1FFu;
+                break;
+        }
+
+        char leftTxt[64]{};
+        std::snprintf(leftTxt, sizeof(leftTxt), "%s %s", sel ? ">" : " ", left);
+        drawText(leftTxt, x + 0.012f, ry + 0.004f, 0.0142f, sel ? 0xFFFFFFFFu : 0xE2E8F0FFu, 0);
+        drawText(right, x + mw - 0.012f, ry + 0.004f, 0.0140f, rightCol, 2);
+        ry += rowH;
+    }
+
+    drawText("Setas: Ajustar  |  F3/ESC: Fechar  |  (INI) aplica ao reconectar",
+             x + mw * 0.5f, y + totalH - 0.023f, 0.0122f, 0x94A3B8FFu, 1);
+}
+
 // ---------------------------------------------------------------------------
 // Keyboard Input Handler
 // ---------------------------------------------------------------------------
@@ -1060,6 +1643,21 @@ void onKeyboard(DWORD key, WORD, BYTE scanCode, BOOL, BOOL, BOOL wasDownBefore, 
         return;
     }
 
+    if (g_f3MenuOpen.load()) {
+        if (key == VK_F3 || key == VK_ESCAPE || key == VK_BACK) {
+            g_f3MenuOpen.store(false);
+        } else if (key == VK_UP) {
+            g_f3MenuCursor = (g_f3MenuCursor - 1 + kF3MenuItems) % kF3MenuItems;
+        } else if (key == VK_DOWN) {
+            g_f3MenuCursor = (g_f3MenuCursor + 1) % kF3MenuItems;
+        } else if (key == VK_LEFT) {
+            adjustF3MenuItem(g_f3MenuCursor, -1);
+        } else if (key == VK_RIGHT || key == VK_RETURN) {
+            adjustF3MenuItem(g_f3MenuCursor, 1);
+        }
+        return;
+    }
+
     if (g_menuOpen.load()) {
         auto list = buildMergedRoster(false);
         int total = static_cast<int>(list.size());
@@ -1086,10 +1684,22 @@ void onKeyboard(DWORD key, WORD, BYTE scanCode, BOOL, BOOL, BOOL wasDownBefore, 
 
     if (wasDownBefore) return;
 
-    if (key == VK_F4) {
-        g_menuIdx = 0;
-        g_menuOpen.store(true);
+    if (key == VK_F3) {
+        g_menuOpen.store(false);
+        g_f3MenuOpen.store(true);
+    } else if (key == VK_F4) {
+        if (g_onlineEnabled.load()) {
+            g_menuIdx = 0;
+            g_menuOpen.store(true);
+        } else {
+            showNotification("Modo Online desativado (ative no menu F3)");
+        }
     } else if (key == 'T') {
+        if (!g_onlineEnabled.load()) return;
+        if (!g_showChat.load()) {
+            showNotification("Chat oculto (ative no menu F3)");
+            return;
+        }
         {
             std::lock_guard<std::mutex> lk(g_chatMtx);
             g_chatInput.clear();
@@ -1102,9 +1712,11 @@ void onKeyboard(DWORD key, WORD, BYTE scanCode, BOOL, BOOL, BOOL wasDownBefore, 
 // Main Script Fiber
 // ---------------------------------------------------------------------------
 void scriptMain() {
-    showNotification("ViMP+ ativo: [T] Chat  |  [Y] Voz  |  [F4] Teleporte");
+    showNotification("ViMP+ ativo: [F3] Menu  |  [F4] TP  |  [T] Chat  |  [Y] Voz");
 
     while (g_running.load()) {
+        VimpHooks::ensureInstalled();
+
         Ped me = PLAYER::PLAYER_PED_ID();
         Vector3 myPos{};
         bool inVeh = false;
@@ -1117,11 +1729,11 @@ void scriptMain() {
             g_localInVeh.store(inVeh);
         }
 
-        if (g_chatTyping.load() || g_menuOpen.load()) {
+        if (g_chatTyping.load() || g_menuOpen.load() || g_f3MenuOpen.load()) {
             blockGameInput(VH_BLOCK_KEYBOARD);
         }
 
-        if (g_chatSubmitReq.exchange(false)) {
+        if (g_chatSubmitReq.exchange(false) && g_onlineEnabled.load()) {
             std::string msg;
             {
                 std::lock_guard<std::mutex> lk(g_chatMtx);
@@ -1151,7 +1763,7 @@ void scriptMain() {
                 g_tpReq.pending = false;
             }
         }
-        if (req.pending && me.valid()) {
+        if (req.pending && g_onlineEnabled.load() && me.valid()) {
             Entity ent = me;
             if (inVeh) {
                 Vehicle veh = PED::GET_VEHICLE_PED_IS_USING(me, FALSE);
@@ -1173,6 +1785,7 @@ void scriptMain() {
         drawNameTags(players, myPos.x, myPos.y, myPos.z);
         drawChatAndVoiceHud(players);
         drawTeleportMenu(players, myPos.x, myPos.y, myPos.z);
+        drawF3ConfigMenu();
 
         WAIT(0);
     }
@@ -1196,6 +1809,7 @@ BOOL APIENTRY DllMain(HMODULE hMod, DWORD reason, LPVOID) {
         g_playThread = std::thread(VoiceEngine::playbackThreadEntry);
     } else if (reason == DLL_PROCESS_DETACH) {
         g_running.store(false);
+        VimpHooks::restore();
         if (g_capThread.joinable()) g_capThread.join();
         if (g_playThread.joinable()) g_playThread.join();
         if (g_netThread.joinable()) g_netThread.join();

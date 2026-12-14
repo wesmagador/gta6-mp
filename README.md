@@ -11,8 +11,9 @@ Pacote completo para jogar **Grand Theft Auto VI** (`Xbox Series 1.0.2.1`, build
 - [`dist/vimp.ini`](dist/vimp.ini) — Configuração já otimizada para usar com o `ViMPPlus.asi` (`tags=0`, `delay_ms=160`, `teleport_m=15`, `freeroam=1`, servidor `cloud.kaliw.com.br:7757`).
 - [`dist/ViceHook.dll`](dist/ViceHook.dll) — Loader de scripts `.asi` para GTA VI.
 - [`dist/ViMPPlus.asi`](dist/ViMPPlus.asi) — Extensão C++17 na **mesma porta UDP `7757`**:
+  - **Menu Online & Configurações (`F3`)**: substitui a alternância simples do VI:MP por um painel interativo em tempo real com **Modo Online (`ATIVO`/`DESATIVADO`)**, ocultar/mostrar **HUD Players (Topo Dir.)**, ocultar/mostrar **HUD Servidor (Baixo Esq.)**, tags na cabeça, alcance das tags (`50..500 m`), chat, modo de voz (**PTT `[Y]`**, **Mic Aberto** ou **Desligado**), escala da UI e ajustes salvos direto no `vimp.ini` / `ViMPPlus.ini`.
   - **Chat em Texto (`T`)**: envia e recebe mensagens em tempo real no canto inferior esquerdo.
-  - **Chat de Voz Push-to-Talk (`Y`)**: segure `Y` para falar (`8 kHz G.711 μ-law` via `winmm.dll`) com indicador verde `VOZ ATIVA [Y]` e tag `[VOZ]` sobre quem está falando.
+  - **Chat de Voz (`Y` ou Mic Aberto)**: áudio `8 kHz G.711 μ-law` via `winmm.dll` com indicador verde `VOZ ATIVA` e tag `[VOZ]` sobre quem está falando.
   - **Menu de Teleporte (`F4`)**: lista todos os jogadores online com distância (`m`/`km`) e status (`[CARRO]` / `[A PE]`) para teleportar até quem você escolher (levando seu carro junto se estiver dirigindo).
   - **Tag Fixa na Cabeça (60 FPS)**: projeção nativa (`GET_SCREEN_COORD_FROM_WORLD_COORD`) para o nome não sumir da cabeça do amigo.
 - [`dist/Coop4P.asi`](dist/Coop4P.asi) + [`dist/Coop4P.ini`](dist/Coop4P.ini) — Mod de **Co-op Local para até 4 jogadores** com **standby automático**:
@@ -64,9 +65,9 @@ Pacote completo para jogar **Grand Theft Auto VI** (`Xbox Series 1.0.2.1`, build
 | Tecla / Comando | Função |
 |---|---|
 | **`T`** | Abre o **Chat em Texto** (`Enter` envia, `ESC` cancela) |
-| **`Y`** *(segurar)* | **Chat de Voz** (*Push-to-Talk*) |
+| **`Y`** *(segurar)* | **Chat de Voz** (*Push-to-Talk*, ou use **Mic Aberto** pelo menu `F3`) |
+| **`F3`** | Abre o **`MENU ONLINE VI:MP [F3]`** *(ativar/desativar Online, ocultar/mostrar HUD Players e HUD Servidor, voz, tags e opções do `vimp.ini`)* |
 | **`F4`** | Abre o menu **`TELEPORTE PARA JOGADOR [F4]`** (`Setas` escolhem, `Enter` teleporta, `F4`/`ESC` fecha) |
-| **`F3`** | Mostra/oculta a lista de jogadores do VI:MP |
 | **`/hora <0-23>`** | Altera o horário (dia/noite) sincronizado para todos no servidor *(ex.: `/hora 12` ou `/hora 22`)* |
 | **`F8`** | Abre o menu do **Coop4P** quando jogando **offline** *(em standby automático se `vimp.asi` estiver na pasta)* |
 
