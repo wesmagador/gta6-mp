@@ -1,0 +1,33 @@
+; VI:MP 0.1.0 - Configuracao recomendada para jogar com ViMPPlus.asi (Vodka / Larp)
+; Copie este arquivo para a pasta mods\ como vimp.ini e troque "name=" pelo seu apelido.
+[vimp]
+server=cloud.kaliw.com.br:7757
+name=SeuNome
+model=auto
+fallback_model=32EDCFD0174003E8
+probe=0
+mirror=0
+mirror_delay_ms=1500
+mirror_offset=2,0
+mirror_vehicle_offset=5,0
+record=0
+move=lead
+; Desativa a tag antiga do VI:MP para usar a tag fixa a 60 FPS do ViMPPlus.asi
+tags=0
+tag_height=1.0
+delay_ms=160
+teleport_m=15
+debug=0
+debug_key=F11
+tag_range=150
+players_list=1
+players_key=F3
+notices=1
+ui_scale=1
+; Freeroam=1 faz todos nascerem no ponto de spawn unico do servidor
+freeroam=1
+freeroam_spawn=
+freeroam_kill=
+freeroam_wanted=0
+freeroam_peds=
+freeroam_cars=
