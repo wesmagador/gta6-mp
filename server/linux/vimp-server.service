@@ -1,0 +1,16 @@
+[Unit]
+Description=VI:MP 0.1.0 GTA VI Dedicated Server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/vimp
+ExecStart=/opt/vimp/vimp-server --bind 127.0.0.1:17757 --max 32 --range 2500 --spawn -4085.8,-2375.9,26.8 --name "VI:MP GTA 6 Server" --cfg /opt/vimp/server.cfg --resources /opt/vimp/resources
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

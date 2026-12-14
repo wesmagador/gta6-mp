@@ -7,20 +7,20 @@ set "ZIG_GLOBAL_CACHE_DIR=%~dp0build\zig-global"
 set "ZIG_LOCAL_CACHE_DIR=%~dp0build\zig-local"
 
 if not exist build mkdir build
-if not exist dist mkdir dist
+if not exist ..\dist mkdir ..\dist
 
 set "BUILD_WARN=0"
 
-echo [1/2] Gerando sdk\libViceHook.a...
-"%ZIG%" dlltool -m i386:x86-64 -d sdk\ViceHook.def -l sdk\libViceHook.a -D ViceHook.dll
+echo [1/2] Gerando ..\sdk\libViceHook.a...
+"%ZIG%" dlltool -m i386:x86-64 -d ..\sdk\ViceHook.def -l ..\sdk\libViceHook.a -D ViceHook.dll
 if errorlevel 1 exit /b 1
 
-echo [2/2] Compilando dist\ViMPPlus.asi...
-"%ZIG%" c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -Wall -Wextra -Wno-unknown-pragmas src\vimp_plus.cpp sdk\libViceHook.a -o build\ViMPPlus.asi -lws2_32 -luser32 -lkernel32 -ladvapi32
+echo [2/2] Compilando ..\dist\ViMPPlus.asi...
+"%ZIG%" c++ -target x86_64-windows-gnu -std=c++17 -O2 -shared -Wall -Wextra -Wno-unknown-pragmas src\vimp_plus.cpp ..\sdk\libViceHook.a -o build\ViMPPlus.asi -lws2_32 -luser32 -lkernel32 -ladvapi32
 if errorlevel 1 exit /b 1
-copy /Y "build\ViMPPlus.asi" "dist\ViMPPlus.asi" >nul
+copy /Y "build\ViMPPlus.asi" "..\dist\ViMPPlus.asi" >nul
 if errorlevel 1 (
-    echo [AVISO] Nao foi possivel sobrescrever dist\ViMPPlus.asi ^(feche o GTA 6 se quiser atualizar^).
+    echo [AVISO] Nao foi possivel sobrescrever ..\dist\ViMPPlus.asi
     set "BUILD_WARN=1"
 )
 if exist "%LOCALAPPDATA%\larp\mods" (

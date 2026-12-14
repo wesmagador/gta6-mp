@@ -1,0 +1,16 @@
+[Unit]
+Description=VI:MP Multiplexer & Chat/Voice Relay on port 7757
+After=network-online.target vimp-server.service
+Wants=vimp-server.service
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/vimp
+ExecStart=/opt/vimp/vimp-mux
+Restart=always
+RestartSec=2
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

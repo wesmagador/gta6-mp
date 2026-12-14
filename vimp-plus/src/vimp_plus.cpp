@@ -18,9 +18,9 @@
 #include <unordered_map>
 #include <vector>
 
-#include "../sdk/inc/main.h"
-#include "../sdk/inc/types.h"
-#include "../sdk/inc/natives.h"
+#include "../../sdk/inc/main.h"
+#include "../../sdk/inc/types.h"
+#include "../../sdk/inc/natives.h"
 
 namespace {
 
