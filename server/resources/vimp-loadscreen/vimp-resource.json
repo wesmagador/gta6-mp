@@ -1,0 +1,15 @@
+{
+  "name": "vimp-loadscreen",
+  "title": "VI:MP loading screen",
+  "version": "1.0.1",
+  "kind": "server",
+  "summary": "The server's loading screen in VI:MP's design: its name, players, the join's steps, tips and links.",
+  "authors": ["VI:MP"],
+  "license": "GPL-3.0-or-later",
+  "minVimp": "0.3.7-beta.1",
+  "dependencies": [],
+  "convars": [],
+  "tags": ["loadscreen", "ui", "join"],
+  "homepage": "https://github.com/VI-MP/server-data",
+  "cover": "media/cover.webp"
+}

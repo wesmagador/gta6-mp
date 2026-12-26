@@ -7,3 +7,14 @@ __pycache__/
 *.pyc
 .DS_Store
 Thumbs.db
+
+# Criados pelo servidor em uso (resources.key e server-keys.txt sao privados)
+server/resources.key
+server/server-keys.txt
+server/player-ids.txt
+server/bans.json
+server/admins.cfg
+server/vimp.db*
+server/server-logs/
+server/client-logs/
+server/client-hashes/

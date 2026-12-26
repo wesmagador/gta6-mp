@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>vimp-loadscreen</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="screen" id="screen">
+  <div class="backdrop" id="backdrop">
+    <svg class="scene" id="scene" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMax slice" aria-hidden="true"></svg>
+    <div class="photo" id="photo"></div>
+    <div class="shade"></div>
+  </div>
+
+  <header class="top">
+    <div class="brand" id="brand">
+      <span class="vimp"><span class="vi sun">VI</span><span class="dp"><i></i><i></i></span><span>MP</span></span>
+      <span class="caps by">Multiplayer</span>
+    </div>
+    <div class="where">
+      <span class="caps" id="phaseTop">Joining</span>
+      <span class="num" id="address"></span>
+    </div>
+  </header>
+
+  <main class="hero">
+    <div class="caps welcome" id="welcome">Welcome</div>
+    <h1 id="title">VI:MP server</h1>
+    <p class="tagline" id="tagline"></p>
+    <div class="chips" id="chips"></div>
+  </main>
+
+  <section class="card">
+    <div class="stripe"><i></i><i></i><i></i></div>
+    <div class="card-head">
+      <div class="caps label" id="phaseLabel">Connecting</div>
+      <h2 id="phaseTitle">Joining the server</h2>
+    </div>
+    <div class="stats">
+      <div><small class="caps">Progress</small><b class="num"><span id="pct">0</span><em>%</em></b></div>
+      <div><small class="caps">Resources</small><b class="num" id="count">0</b></div>
+    </div>
+    <div class="bar"><i id="bar"></i></div>
+    <ol class="steps" id="steps">
+      <li data-step="connect"><span class="dot"></span><span class="caps">Connect</span></li>
+      <li data-step="resources"><span class="dot"></span><span class="caps">Resources</span></li>
+      <li data-step="world"><span class="dot"></span><span class="caps">World</span></li>
+      <li data-step="ready"><span class="dot"></span><span class="caps">Ready</span></li>
+    </ol>
+    <div class="caps label dim">Session log</div>
+    <div class="log" id="log"></div>
+  </section>
+
+  <aside class="tips" id="tips" hidden>
+    <div class="caps label sun">Good to know</div>
+    <p id="tip"></p>
+    <div class="tip-dots" id="tipDots"></div>
+  </aside>
+
+  <div class="links" id="links"></div>
+
+  <footer class="bottom">
+    <div class="bottom-row">
+      <span class="caps" id="phaseBottom">Waiting for the server</span>
+      <span class="num big"><span id="pctBottom">0</span>%</span>
+    </div>
+    <div class="track"><i id="barBottom"></i></div>
+  </footer>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,4 @@
+# Copie para admins.cfg e troque pela sua license.
+# Para ver a license: entre uma vez no servidor pelo jogo e abra player-ids.txt, ao lado deste arquivo
+# (uid:1 e o primeiro jogador que entrou; no jogo, /id mostra o seu). Depois reinicie o servidor.
+#add_principal identifier.license:<sua license> group.admin

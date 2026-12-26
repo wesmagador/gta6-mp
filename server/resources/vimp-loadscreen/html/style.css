@@ -1,0 +1,150 @@
+/* vimp-loadscreen: VI:MP's identity (the main repo's design/vimp.css): night backgrounds, flamingo, sunset and aqua,
+   Barlow and Barlow Condensed, the three-band stripe and the wordmark. Sizes in rem: 1rem is 16 px on a 1080p
+   screen and grows with the screen's height (app.js). */
+@font-face { font-family: 'Barlow Condensed'; font-weight: 600; src: url('fonts/BarlowCondensed-SemiBold.ttf'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 700; src: url('fonts/BarlowCondensed-Bold.ttf'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 800; font-style: italic; src: url('fonts/BarlowCondensed-ExtraBoldItalic.ttf'); }
+@font-face { font-family: 'Barlow Condensed'; font-weight: 900; font-style: italic; src: url('fonts/BarlowCondensed-BlackItalic.ttf'); }
+@font-face { font-family: 'Barlow'; font-weight: 400; src: url('fonts/Barlow-Regular.ttf'); }
+@font-face { font-family: 'Barlow'; font-weight: 500; src: url('fonts/Barlow-Medium.ttf'); }
+@font-face { font-family: 'Barlow'; font-weight: 600; src: url('fonts/Barlow-SemiBold.ttf'); }
+
+:root {
+  --night-0: #0b0914; --night-1: #131022; --night-2: #1c1730; --night-3: #2a2344; --line: #3a3158;
+  --flamingo: #ff4f8b; --sunset: #ff9a4d; --aqua: #27d3c3; --sun: #ffd166;
+  --sand: #fff3e4; --mist: #a99fc2; --mist-2: #6f668c; --ok: #3ee0a1;
+  --accent: var(--flamingo);
+  --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
+  --body: 'Barlow', 'Segoe UI', sans-serif;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 16px; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: transparent; user-select: none; }
+body { font-family: var(--body); color: var(--sand); -webkit-font-smoothing: antialiased; }
+
+.caps { font-family: var(--display); font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; }
+.num { font-family: var(--display); font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: 0.02em; }
+
+/* ---- The screen and its fade ------------------------------------------------------------------- */
+.screen { position: fixed; inset: 0; background: var(--night-0); opacity: 1; transition: opacity 0.7s ease; }
+.screen[hidden] { display: block; opacity: 0; pointer-events: none; }
+.screen.gone { opacity: 0; }
+.screen > * { animation: rise 0.7s ease both; }
+.screen > .backdrop { animation: none; }
+.screen > .hero { animation-delay: 0.08s; }
+.screen > .card { animation-delay: 0.16s; }
+.screen > .tips { animation-delay: 0.24s; }
+@keyframes rise { from { opacity: 0; transform: translateY(1rem); } to { opacity: 1; transform: none; } }
+
+/* ---- Backdrop: VI:MP's Vice City sunset (app.js draws it), or the server's own picture ----------- */
+.backdrop { position: absolute; inset: 0; overflow: hidden; }
+.scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.photo { position: absolute; inset: 0; background: center / cover no-repeat; display: none; }
+.backdrop.own .photo { display: block; }
+.backdrop.own .scene { display: none; }
+.shade { position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(11, 9, 20, 0.86) 0%, rgba(11, 9, 20, 0.45) 45%, rgba(11, 9, 20, 0.1) 70%, rgba(11, 9, 20, 0.55) 100%),
+              linear-gradient(0deg, rgba(11, 9, 20, 0.9) 0%, rgba(11, 9, 20, 0) 30%); }
+.scene .shimmer { animation: shimmer 4s ease-in-out infinite alternate; }
+.scene .twinkle { animation: twinkle 3s ease-in-out infinite alternate; }
+@keyframes shimmer { from { opacity: 0.35; } to { opacity: 0.85; } }
+@keyframes twinkle { from { opacity: 0.25; } to { opacity: 1; } }
+
+/* ---- Top bar ----------------------------------------------------------------------------------- */
+.top { position: absolute; left: 6rem; right: 6rem; top: 3rem; display: flex; align-items: center; justify-content: space-between; }
+.brand { display: flex; align-items: baseline; gap: 1rem; }
+.brand img { height: 3.5rem; width: auto; display: block; }
+.brand .by { color: var(--mist); font-size: 0.95rem; letter-spacing: 0.3em; }
+.where { display: flex; align-items: center; gap: 1rem; color: var(--mist); font-size: 0.95rem; }
+.where .caps { color: var(--aqua); letter-spacing: 0.24em; }
+.where .num { padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: rgba(19, 16, 34, 0.6); font-size: 1rem; }
+.where .num:empty { display: none; }
+
+/* The wordmark (design/vimp.css). */
+.vimp { font-family: var(--display); font-weight: 900; font-style: italic; letter-spacing: -0.01em; line-height: 0.8;
+  display: inline-flex; align-items: center; color: var(--sand); white-space: nowrap; font-size: 3rem; }
+.vimp .dp { display: inline-flex; flex-direction: column; justify-content: center; gap: 0.16em; margin: 0 0.085em 0 0.075em;
+  transform: skewX(-12deg); height: 0.72em; }
+.vimp .dp i { display: block; width: 0.17em; height: 0.17em; }
+.vimp .dp i:first-child { background: var(--flamingo); }
+.vimp .dp i:last-child { background: var(--aqua); }
+.vimp .vi.sun { color: transparent; -webkit-background-clip: text; background-clip: text; padding-right: 0.06em; margin-right: -0.06em;
+  background-image: linear-gradient(180deg, var(--sun) 0 30%, var(--sunset) 30% 52%, var(--flamingo) 52% 74%, #c2378f 74% 100%); }
+
+/* ---- The server -------------------------------------------------------------------------------- */
+.hero { position: absolute; left: 6rem; top: 25%; width: 50%; max-width: 62rem; }
+.welcome { color: var(--aqua); font-size: 1rem; letter-spacing: 0.3em; margin-bottom: 1rem; }
+.hero h1 { font-family: var(--display); font-weight: 900; font-style: italic; text-transform: uppercase; line-height: 0.92;
+  font-size: 6.5rem; letter-spacing: -0.005em; text-shadow: 0 0.4rem 2.5rem rgba(0, 0, 0, 0.55); overflow-wrap: anywhere; }
+.hero h1.long { font-size: 4.75rem; }
+.hero h1.longer { font-size: 3.6rem; }
+.tagline { margin-top: 1.4rem; color: var(--mist); font-size: 1.35rem; line-height: 1.5; max-width: 44rem;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.tagline:empty { display: none; }
+.chips { margin-top: 2rem; display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.chip { display: inline-flex; align-items: center; gap: 0.55rem; padding: 0.45rem 0.95rem; background: rgba(19, 16, 34, 0.75);
+  border: 1px solid var(--line); font-family: var(--display); font-weight: 700; font-size: 0.95rem; text-transform: uppercase;
+  letter-spacing: 0.12em; color: var(--mist); transform: skewX(-8deg); }
+.chip > * { transform: skewX(8deg); }
+.chip b { color: var(--sand); font-weight: 700; }
+.chip .pip { width: 0.5rem; height: 0.5rem; background: var(--ok); border-radius: 50%; box-shadow: 0 0 0.6rem var(--ok); }
+
+/* ---- The card: how far the join is ------------------------------------------------------------- */
+.card { position: absolute; right: 6rem; top: 22%; width: 34rem; background: rgba(11, 9, 20, 0.82);
+  border: 1px solid var(--night-3); backdrop-filter: blur(0.6rem); box-shadow: 0 2rem 5rem rgba(0, 0, 0, 0.45); }
+.stripe { display: flex; height: 4px; }
+.stripe i { display: block; height: 100%; transform: skewX(-24deg); }
+.stripe i:nth-child(1) { background: var(--flamingo); flex: 5; }
+.stripe i:nth-child(2) { background: var(--sunset); flex: 2; margin-left: 3px; }
+.stripe i:nth-child(3) { background: var(--aqua); flex: 1; margin-left: 3px; }
+.card-head { padding: 1.6rem 1.75rem 1.25rem; border-bottom: 1px solid var(--night-3); }
+.label { color: var(--aqua); font-size: 0.8rem; letter-spacing: 0.2em; }
+.label.dim { color: var(--mist-2); padding: 1.25rem 1.75rem 0.5rem; }
+.label.sun { color: var(--sun); }
+.card h2 { margin-top: 0.4rem; font-family: var(--display); font-weight: 900; font-style: italic; text-transform: uppercase;
+  font-size: 2.5rem; line-height: 1; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; border-bottom: 1px solid var(--night-3); }
+.stats > div { padding: 1.1rem 1.75rem; }
+.stats > div + div { border-left: 1px solid var(--night-3); }
+.stats small { display: block; color: var(--mist-2); font-size: 0.8rem; letter-spacing: 0.2em; }
+.stats b { display: block; margin-top: 0.3rem; font-size: 2.6rem; line-height: 1; }
+.stats em { font-style: normal; font-size: 1.4rem; color: var(--mist); margin-left: 0.1rem; }
+.bar { margin: 1.25rem 1.75rem 0; height: 5px; background: var(--night-3); overflow: hidden; }
+.bar i, .track i { display: block; height: 100%; width: 0; background: var(--accent); transition: width 0.45s ease; }
+.steps { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0.5rem; padding: 1.25rem 1.75rem;
+  border-bottom: 1px solid var(--night-3); }
+.steps li { display: flex; align-items: center; gap: 0.55rem; color: var(--mist-2); font-size: 0.85rem; }
+.steps .dot { width: 0.7rem; height: 0.7rem; flex: none; border: 2px solid var(--mist-2); transform: skewX(-12deg); }
+.steps li.done { color: var(--sand); }
+.steps li.done .dot { background: var(--ok); border-color: var(--ok); }
+.steps li.now { color: var(--sand); }
+.steps li.now .dot { background: var(--accent); border-color: var(--accent); animation: blink 0.9s ease-in-out infinite alternate; }
+@keyframes blink { from { opacity: 0.35; } to { opacity: 1; } }
+.log { padding: 0 1.75rem 1.5rem; height: 9.6rem; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
+  color: var(--mist); font-size: 0.95rem; line-height: 1.6; }
+.log div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.log div:last-child { color: var(--sand); }
+
+/* ---- Tips and links ---------------------------------------------------------------------------- */
+.tips { position: absolute; left: 6rem; bottom: 9rem; width: 38rem; padding: 1.25rem 1.5rem 1.1rem;
+  background: rgba(19, 16, 34, 0.78); border-left: 4px solid var(--sun); }
+.tips[hidden] { display: none; }
+.tips p { margin-top: 0.5rem; font-size: 1.2rem; line-height: 1.45; min-height: 1.74rem; transition: opacity 0.35s ease; }
+.tips p.out { opacity: 0; }
+.tip-dots { display: flex; gap: 0.35rem; margin-top: 0.8rem; }
+.tip-dots i { width: 1.4rem; height: 3px; background: var(--night-3); }
+.tip-dots i.on { background: var(--sun); }
+.links { position: absolute; right: 6rem; bottom: 9rem; display: flex; gap: 0.75rem; }
+.links div { padding: 0.6rem 1rem; background: rgba(19, 16, 34, 0.78); border: 1px solid var(--line); }
+.links small { display: block; color: var(--aqua); font-size: 0.75rem; letter-spacing: 0.2em; }
+.links span { font-size: 1.05rem; color: var(--sand); }
+
+/* ---- Bottom: the whole join in one bar --------------------------------------------------------- */
+.bottom { position: absolute; left: 6rem; right: 6rem; bottom: 3.5rem; }
+.bottom-row { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 0.75rem; }
+.bottom-row .caps { color: var(--mist); font-size: 1rem; letter-spacing: 0.3em; }
+.bottom-row .big { font-size: 2.4rem; color: var(--sand); }
+.track { height: 6px; background: rgba(42, 35, 68, 0.8); overflow: hidden; }
+.track i { background: linear-gradient(90deg, var(--flamingo) 0 62%, var(--sunset) 62% 87%, var(--aqua) 87% 100%);
+  background-size: 100vw 100%; }

@@ -1,0 +1,11 @@
+* text=auto eol=lf
+*.bat text eol=crlf
+*.asi binary
+*.dll binary
+*.exe binary
+*.a binary
+*.ttf binary
+*.webp binary
+*.png binary
+server/linux/vimp-server binary
+*.ini text eol=crlf

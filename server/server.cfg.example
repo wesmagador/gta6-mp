@@ -1,0 +1,296 @@
+# VI:MP server.cfg: every setting vimp-server reads, with its default.
+#
+# To use it: copy this file to server.cfg, edit it, and start the server with
+#     vimp-server --cfg server.cfg --bind 0.0.0.0:7788
+# Lines starting with # or // are comments. Remove the leading # to turn a line on.
+# Command-line flags (--name, --max, --password, --range, --hz, --spawn, --bind, --resources)
+# win over this file. Same syntax as FiveM's server.cfg, so most of its habits work here.
+
+# ---------------------------------------------------------------- Network
+# Where to listen. UDP carries the game and voice; TCP on the same port serves the server info.
+# Open both in the firewall / the host's port allocations. The first endpoint_add_udp is used
+# (the --bind flag wins). Default without it: 127.0.0.1:7788 (this PC only).
+#endpoint_add_udp "0.0.0.0:7788"
+#endpoint_add_tcp "0.0.0.0:7788"
+
+# ---------------------------------------------------------------- Server list
+# Name shown in the server list. Default: "VI:MP".
+#set sv_hostname "My VI:MP server"
+# Most players at once. Default: 32.
+#set sv_maxclients 32
+# Players must type this to join; the list shows the server as locked. Default: none.
+#set sv_password ""
+
+# Public list. OFF by default: a private server must not show up in the Public tab by accident.
+# 1 sends a heartbeat to the masterlist so the server appears in everyone's Public tab.
+#set sv_master 0
+# Only to use another masterlist (an http or https URL). Default: https://masterlist.vimp.app/heartbeat
+#set sv_masterUrl "https://masterlist.vimp.app/heartbeat"
+
+# The picture the server list shows before the name: a square PNG beside this file, 16 to 256 pixels a side
+# (96x96 is the usual), 64 KiB at most.
+#load_server_icon icon.png
+
+# The wide picture over the server's details in the list: a PNG beside this file, 480 to 1920 pixels wide,
+# 120 to 600 high, at least twice as wide as high (1280x400 is a good one), 512 KiB at most.
+#load_server_banner banner.png
+
+# What the server says of itself, under that picture (400 characters at most).
+#sets sv_projectDesc "A short description of your server"
+
+# Where the server is: a two-letter country code (UK, DE, US, BR... or EU). The server list shows its flag.
+#sets region "UK"
+
+# Extra info the server list shows next to the name: "sets" is like "set" but public.
+#sets tags "freeroam, english"
+# The launcher lists a server as Roleplay, Racing or Freeroam from those tags ("roleplay" or "rp", "racing",
+# "freeroam"); for another mode, say it yourself:
+#sets gametype "Survival"
+
+# ---------------------------------------------------------------- Gameplay
+# The game's own people (NPCs) and traffic (moving and parked cars, trains). How many: 0 is none, 100 the game's usual
+# number. Default: 0 with vimp_worldsync off, 50 with it on.
+#set vimp_npc_dense 100
+#set vimp_traffic_dense 100
+# Whether the players share them: on, everyone sees the same ones; off, each player has their own, which the others do
+# not see (a car of your traffic can hit you and nobody else sees it). Default: off.
+#set vimp_worldsync "on"
+# Who may hurt whom: on, opt-in, teams or off. Default: on.
+#   on = everyone can shoot everyone; opt-in = only players who typed /pvp;
+#   teams = /team N groups players and friendly fire is off; off = nobody gets hurt.
+# Players change it with /passive, /pvp, /pvp status (and /team N).
+#set vimp_pvp "on"
+# Whether a player may pull another player out of a car seat and take it (as in the game): on or off.
+# Off: that seat is refused, and the player is sent to a free seat. Default: on.
+#set vimp_jacking "on"
+# Weapons dropped by players lie on the ground for everyone and the first to pick one up gets it: on or off.
+# Default: on.
+#set vimp_weapon_drops "on"
+# Who dies ("Ana killed Beto") and who joins or leaves are chat lines of the chat resource; /passive, /pvp and
+# /team are the pvp resource's. Take the resource out of the ensure list below to have none.
+# Keep the players' game logs (vimp.log), sent by their games while they play here, to find what went wrong:
+# client-logs/<UTC date>/<UTC time>-<name>-id<id>.log, one file per visit. Each player is told so in the chat.
+# Limits: 50 MB a file, 2000 MB in all. Default: off.
+#set vimp_client_logs "on"
+#set vimp_client_logs_dir "client-logs"
+#set vimp_client_log_max_mb 50
+#set vimp_client_logs_total_mb 2000
+# Keep this console in a file too, one per start (server-logs/<UTC date>_<UTC time>.log), so it outlives a
+# restart or an update. Past the folder's limit nothing more is written. Default: off.
+#set vimp_server_log "on"
+#set vimp_server_log_dir "server-logs"
+#set vimp_server_log_total_mb 500
+
+# Hits on a shared person's copy (vimp_worldsync) go to its owner, whose game hurts it (on by default; off: copies are invincible).
+#set vimp_npc_damage "on"
+# Minutes a vehicle no one drives stays in everyone's game, kept by the server (left parked, or its owner left).
+# 0: until the server stops (256 at most). Default: 30.
+#set vimp_vehicle_keep 30
+# The world's clock and weather, the same in every game (on by default; off: each game keeps its own, as before; a
+# player can say no with world_sync=0). A resource that sets them (vimp-timeweather, a trainer) wins in the
+# games while it does. Each of these may also change while the server runs (SetConvar).
+# vimp_time: the time of day at the start (HH:MM), real (the server's clock plus vimp_time_utc_offset hours), or off
+#   (no clock: each game keeps its own). For a fixed clock, vimp_time_scale is real ms per game minute:
+#   2000 = 48 real minutes per game day (default); 4000 = 96 minutes; 6000 = 144 minutes. 0 freezes the clock.
+#   Positive values are integers up to 65535. To convert day length in real minutes, multiply it by 125/3 and
+#   round to the nearest integer. real and off keep their mode; the saved scale applies when a fixed clock is set.
+# vimp_weather: one weather id (am_sunny, am_rain, ...), a list that changes every vimp_weather_cycle minutes
+#   ("am_sunny:30, am_clouds:10, am_rain:2": id and how often), or none. vimp_weather_random: on picks the next at
+#   random by weight, off in order. vimp_weather_blend: the seconds a change takes in the games (0: at once).
+# Console: worldtime 21:30, worldweather am_rain (stops the cycle; auto starts it again), worldscale 0.
+#set vimp_world "on"
+#set vimp_time "12:00"
+#set vimp_time_scale 2000
+#set vimp_time_utc_offset -5
+#set vimp_weather "am_sunny"
+#set vimp_weather_cycle 30
+#set vimp_weather_random "on"
+#set vimp_weather_blend 30
+# The game's full map (game 1.0.2.1 only). vimp_big_map_key: the key that opens and closes it (M when not set; none
+#   leaves M to your resources; a player's own other key stays theirs). vimp_map_reveal: the fog over the map is
+#   lifted in a new game when not set; on lifts it for everyone, also over a player's own save; off keeps it.
+#set vimp_big_map_key "K"
+#set vimp_map_reveal "off"
+# Where freeroam players start: x,y,z or x,y,z,heading. Without it, where the game puts them (a new game: its
+# prologue's place). A beach in Vice City:
+set vimp_spawn "-2283.9,-5936.5,2.9,0"
+# Metres within which players see each other. 50 to 1000. Default: 300.
+#set vimp_range 300
+# Streamed game files (a resource's stream/ folder, docs/MAPS.md): the largest file and the largest total a
+# server may publish, in MB. Defaults: 64 and 2048.
+#set vimp_stream_max_file_mb 64
+#set vimp_stream_max_total_mb 2048
+# Every player on everyone's map (not only those in range) is Config.Global in resources/playerblips/config.lua.
+# Report player movement faster than this server-side threshold to resources and the server log.
+# Always on, detection only: suspicious poses are still relayed. Default threshold: 150 m/s.
+#set vimp_move_max_speed 150
+# Poses and events go on as they come (the least delay). Poses that come within this many ms go on together, one
+# datagram per player (with 32 players, at most 100 a second per player instead of ~620). 0 to 50; 0: each pose at
+# once. Default: 10.
+#set vimp_relay_batch_ms 10
+# Snapshots a second the server sends. 10 to 60 (30 before 0.2.9). Default: 20. (Clients send 30 a second, 60 with another player near.)
+#set vimp_tick_hz 20
+# Players send their pose 30 times a second, fixed since 0.3.3. Only older clients read vimp_pose_hz (default 20);
+# set it to 30 so they match.
+#setr vimp_pose_hz 30
+# How the players' copies follow them, for the players of this server (replicated: setr), in place of their vimp.ini
+# (ahead_cap; see client/vimp.ini.example). Default: 1. Unset: each player's vimp.ini. Clients before this version
+# ignore it.
+#setr vimp_ahead_cap 1
+# VI:MP's own interface, for the players of this server (replicated: setr), whatever their vimp.ini says. For a
+# server with an interface of its own (a chat page, its own name tags, a HUD). off: that part is not drawn.
+#   vimp_builtin_ui   all of the parts below
+#   vimp_ui_tags      name tags over the other players
+#   vimp_ui_players   the player list (F3)
+#   vimp_ui_notices   notices, top left
+#   vimp_ui_chat      the text chat: no lines, its key does nothing, no client commands (carry the chat with a
+#                     resource: chatMessage and ExecutePlayerCommand, docs/RESOURCES.md)
+#   vimp_ui_badge     the connection badge, bottom left
+#   vimp_ui_drops     the tag over a weapon on the ground (picking it up with its key stays)
+# A part's own convar wins over vimp_builtin_ui (off with vimp_ui_badge on: only the badge stays). The join screen,
+# the connection-lost box and the settings menu always stay. Default: all on. Clients before this version ignore it.
+#setr vimp_builtin_ui off
+# Datagrams read in one pass of the server's loop (those already waiting). 1 to 1024; 1: one a pass, as before 0.2.9.
+# Default: 64.
+#set vimp_recv_batch 64
+# Where the resources keep their data (server KVP, VimpDbQuery, the oxmysql resource): an SQLite file, beside this
+# file unless a full path is given; off: in memory, nothing kept past the run. Default: vimp.db.
+#set vimp_db "vimp.db"
+# A resource's SQL may not open or write other files (ATTACH, VACUUM), use PRAGMAs but to read a table's shape, read
+# other resources' KVP, or stack statements but for a schema, so a query built from a player's text cannot do more
+# than that query. 0: all allowed, for a resource that needs it. Default: 1.
+#set vimp_db_strict 1
+# Per-server keys (docs/SERVER-KEYS.md): a player whose game says a key of its own for this server keeps their
+# license, and their license then comes in only with that key, so a key taken from another server is of no use
+# here. The links are kept in server-keys.txt beside this file. 0: the key is not read, as on an older server.
+# Default: 1.
+#set vimp_server_keys 1
+# Game files: the server always checks the program files of its players' games (VI:MP's own files against the
+# release the player has; no other .asi/.dll/.exe in the game's mods folder; no unsigned DLL loaded from outside
+# the game's folder) and puts out a player who fails (docs/HOSTING.md, "Modified games"). These two lists tune it.
+# Entries are SHA-256 hashes (64 hex digits) or file names, apart by spaces. Default: both empty.
+# Files taken besides VI:MP's own (a menu your server allows; your own build of vimp.asi):
+#set vimp_allowed_files ""
+# Files never taken, wherever they are loaded from:
+#set vimp_blocked_files ""
+# The least VI:MP version a player's game may have to join: server (this server's own version), off (any), or a
+# version like 0.2.9-beta.2. Games before 0.2.9-beta.2 say no version, and count as older. Default: server.
+#set vimp_min_client_version "server"
+
+# ---------------------------------------------------------------- Sync plan (Phases 0-6, all OFF by default)
+# Every switch below works from server.cfg alone (clients do not need to edit vimp.ini; both `set` and `setr`
+# replicate automatically). See docs/SYNC-TEST-CHECKLIST.md for what each one tests.
+#
+# Phase 0 — Network transport, quantization, priority budget and anti-spoofing. Batching, adaptive retransmit,
+# quantized poses, the priority scheduler and the session token are always on (each is negotiated with the player's
+# game, so older games are served as before). What can be tuned:
+#set vimp_net_budget_kbps 512   # 2048 when not set and vimp_worldsync is on
+#set vimp_max_dgram_bytes 1200
+#set vimp_delay_max_ms 700
+# Remote cars are drawn where their driver is now, carried past their newest pose by at most vimp_car_predict_ms
+# (0..500; a line slower than that shows its cars that far ahead of their newest pose). A correction a new pose makes
+# is eased in over vimp_error_blend_ms (0..1000), for cars and people.
+#set vimp_car_predict_ms 300
+#set vimp_error_blend_ms 200
+#
+# Phases 1 to 5 — always on, each negotiated with the player's game: broken world objects, ped activities, vehicle
+# horn, indicators, engine, siren, radio and locks, NPC reactions and dedup, police, wanted level, armed NPCs,
+# robberies and alarms, reloads, drive-bys, bikes, boats, aircraft, vehicle damage, props, injured walk, projectiles
+# and parachutes. What can be tuned:
+#set vimp_npc_outfit_ref 1
+#set vimp_player_outfit_ref 0   # players' copies are dressed from their outfit asset by default (1); 0: from the items, 2: both
+#
+# With vimp_worldsync on: the most people, moving cars and parked cars one player shares, and from how far (metres).
+# Not set, they follow vimp_npc_dense and vimp_traffic_dense: at 100 these numbers, at 50 half of them.
+#set vimp_npc_max 255
+#set vimp_traffic_max 64
+#set vimp_parked_max 160
+#set vimp_traffic_radius 150
+#
+# Phase 6 — Live F4 diagnostic scoreboard (logs RTT, remotes, vehicles, NPCs, traffic, objects, crime):
+#set vimp_sync_scoreboard "on"
+
+# ---------------------------------------------------------------- Resources
+# Folder with the resources. Default: the "resources" folder next to this file.
+#set vimp_resources "resources"
+# 1 restarts a started resource when its files change. For development; leave off in production.
+#set vimp_autoreload 0
+# Seconds a resource's playerConnecting handler has to let a player in (deferrals). Default: 120.
+# A player filling in a form (presentCard) has at least 300.
+#set vimp_deferral_timeout 120
+# Default wait in milliseconds for Lua callback replies. Use setr for both server and clients.
+#setr vimp_callback_timeout_ms 5000
+
+# Resources to start, in this order. Each is a folder in the resources folder with an fxmanifest.lua.
+# "[category]" folders may group them. `stop <name>` here removes one from the list.
+# The loading screen first, so it covers the game while the others start (its config.lua: title, tips, links, a
+# picture of your own). A server with a loading screen of its own starts that one instead (docs/NUI.md).
+ensure vimp-loadscreen
+ensure sessionmanager
+ensure spawnmanager
+# Where players start, which body they get and respawn after dying: its config.lua (off until you fill it in).
+ensure basic-gamemode
+ensure hardcap
+# The optional parts of VI:MP: each is on for every player while its resource runs, and off for everyone
+# without it (the server decides; no player setting brings one back).
+ensure chat
+ensure playerlist
+ensure playernames
+ensure playerblips
+# Voice chat for every player: proximity voice and its HUD (docs/VOICE.md). VI:MP only carries voice: without a
+# voice resource (this one, pma-voice...) no microphone opens. setr voice_range 15 sets the distance.
+ensure voice
+# /passive, /pvp and /team for the players.
+ensure pvp
+ensure admin
+#ensure hello
+
+# Convars for your own resources: set is server-only, setr is also sent to clients, sets is
+# also shown in the server list. Resources read them with GetConvar / GetConvarInt.
+#set my_setting "value"
+#setr my_shared_setting "value"
+
+# Other cfg files: runs the lines of that file here (up to 8 levels deep).
+#exec extra.cfg
+
+# ---------------------------------------------------------------- Event rate limits
+# Per player, as token buckets: the rate is events (or bytes) refilled a second, the burst is
+# what can be spent at once. A player over the limit has events ignored; far over it, they are kicked.
+# Raise these only if a resource of yours legitimately sends a lot.
+# TriggerServerEvent calls (and latent ones): default 50 a second, burst 200.
+#set rateLimiter_netEvent_rate 50
+#set rateLimiter_netEvent_burst 200
+# Extra room for floods before the player is dropped: default 75 a second, burst 300.
+#set rateLimiter_netEventFlood_rate 75
+#set rateLimiter_netEventFlood_burst 300
+# Bytes of event name + arguments: default 131072 a second, burst 393216.
+#set rateLimiter_netEventSize_rate 131072
+#set rateLimiter_netEventSize_burst 393216
+
+# ---------------------------------------------------------------- Admins (ACE)
+# /players, /tp, /bring, /announce, kick and ban: only for who you say. Give the commands to a
+# group, then put your license in it. To see your license, type `players` in the server console
+# while you are in the game.
+#add_ace group.admin command.players allow
+#add_ace group.admin command.tp allow
+#add_ace group.admin command.bring allow
+#add_ace group.admin command.announce allow
+#add_ace group.admin command.mute allow
+#add_ace group.admin command.unmute allow
+#add_ace group.admin command.kick allow
+#add_ace group.admin command.ban allow
+#add_ace group.admin command.unban allow
+#add_ace group.admin command.banlist allow
+#add_principal identifier.license:<license> group.admin
+# Everything on that group at once: add_ace group.admin command allow
+# Other forms: add_ace <principal> <object> allow|deny, remove_ace, remove_principal,
+# test_ace, list_aces, list_principals (also in the server console).
+# DevTools on this server's pages (replicated: setr). off: the F8 console's nui_devtools opens them only for who has
+# vimp.nui_devtools, and the page window runs without DevTools. A player's game can always be changed: this stops
+# casual copying of the pages. Default: on. Clients before this version ignore it.
+#setr vimp_nui_devtools off
+#add_ace group.admin vimp.nui_devtools allow
+
+# ---------------------------------------------------------------- Server console (not cfg lines)
+# start/stop/restart/ensure <resource>, refresh, say <text>, kick <id|uid:n> [reason],
+# ban <id|uid:n|identifier> [minutes] [reason], unban <identifier|#n>, banlist (bans.json beside this file).
