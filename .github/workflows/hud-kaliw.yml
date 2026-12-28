@@ -1,0 +1,83 @@
+name: hud-kaliw
+
+# The VI:MP client with Kaliw's HUD (hud-kaliw/0001-hud-kaliw.patch), built from the official sources.
+on:
+  push:
+    paths: ['hud-kaliw/**', '.github/workflows/hud-kaliw.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VIMP_REPO: https://github.com/VI-MP/VI-MP
+  VIMP_COMMIT: 20f8e410826e1e9a85990f3d9f6d190247a7b68b
+  VICEHOOK_REPO: https://github.com/ACDevkit/vicehook
+  VICEHOOK_COMMIT: ca2620d665cec897908921f0de695bd77e7951a2
+
+jobs:
+  client:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch VI:MP and apply the HUD
+        run: |
+          git config --global core.autocrlf false
+          git init -q vimp
+          git -C vimp fetch -q --depth 1 $env:VIMP_REPO $env:VIMP_COMMIT
+          git -C vimp checkout -q FETCH_HEAD
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0001-hud-kaliw.patch
+          if ($LASTEXITCODE) { throw 'the HUD patch does not apply' }
+      - name: Fetch libopus and V8
+        working-directory: vimp
+        run: |
+          ./tools/fetch-opus.ps1
+          ./tools/fetch-v8.ps1
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Build ViceHook
+        run: |
+          $vh = Join-Path $env:RUNNER_TEMP 'vicehook'
+          "VICEHOOK_DIR=$vh" >> $env:GITHUB_ENV
+          git init -q $vh
+          git -C $vh fetch -q --depth 1 $env:VICEHOOK_REPO $env:VICEHOOK_COMMIT
+          git -C $vh checkout -q FETCH_HEAD
+          Get-ChildItem vimp/third_party/vicehook-patches/*.patch | Sort-Object Name | ForEach-Object {
+            git -C $vh apply --whitespace=nowarn $_.FullName
+            if ($LASTEXITCODE) { throw "patch $($_.Name) does not apply" }
+          }
+          cmake -S $vh -B "$vh/build" -A x64
+          if ($LASTEXITCODE) { throw 'ViceHook configure failed' }
+          cmake --build "$vh/build" --config Release --parallel --target ViceHook
+          if ($LASTEXITCODE) { throw 'ViceHook build failed' }
+      - name: Build the client and the HUD preview
+        working-directory: vimp
+        env:
+          CL: /MP
+        run: |
+          cmake -S client -B build/client -A x64 "-DVICEHOOK_DIR=$env:VICEHOOK_DIR" -DVIMP_JS=ON -DVIMP_CSHARP=ON
+          if ($LASTEXITCODE) { throw 'configure failed' }
+          cmake --build build/client --config Release --parallel --target vimp ui_preview
+          if ($LASTEXITCODE) { throw 'build failed' }
+      - name: Draw the previews
+        run: |
+          New-Item -ItemType Directory -Force out/previews | Out-Null
+          $exe = (Get-ChildItem vimp/build/client -Recurse -Filter ui_preview.exe | Select-Object -First 1).FullName
+          foreach ($s in 0, 4, 5, 9, 11, 13, 14, 15, 21, 24) {
+            & $exe none out/previews/hud-$s.png 1920 1080 $s
+            if ($LASTEXITCODE) { throw "preview $s failed" }
+          }
+          Copy-Item vimp/build/client/Release/vimp.asi, vimp/LICENSE, hud-kaliw/README.md out
+          (Get-FileHash out/vimp.asi -Algorithm SHA256).Hash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vimp-hud-kaliw
+          path: out
+          if-no-files-found: error

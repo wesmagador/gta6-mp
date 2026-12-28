@@ -9,3 +9,4 @@
 *.png binary
 server/linux/vimp-server binary
 *.ini text eol=crlf
+*.patch -text
