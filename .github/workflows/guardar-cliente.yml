@@ -1,0 +1,37 @@
+# Keeps the client of the last successful hud-kaliw build on the branch claude/cliente-online, where the game's build
+# downloads it by commit and checks its SHA-256. (An artifact of a run is deleted after 90 days.)
+name: guardar-cliente
+on:
+  push:
+    paths: ['.github/workflows/guardar-cliente.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          read -r run commit < <(gh run list --workflow hud-kaliw.yml --branch "$GITHUB_REF_NAME" --status success --limit 1 --json databaseId,headSha --jq '.[0]|"\(.databaseId) \(.headSha)"')
+          # The patches kept with it are the ones it was built with.
+          git fetch -q --depth 1 origin "$commit"
+          git diff --exit-code "$commit" HEAD -- hud-kaliw .github/workflows/hud-kaliw.yml
+          gh run download "$run" --name gta6-online --dir out
+          # The notices of what is linked into the client.
+          vimp=$(sed -n 's/^ *VIMP_COMMIT: //p' .github/workflows/hud-kaliw.yml)
+          curl -sSfL "https://raw.githubusercontent.com/VI-MP/VI-MP/$vimp/THIRD_PARTY.md" -o out/THIRD_PARTY.md
+          (cd out && sha256sum gta6-online.dll | tee gta6-online.sha256)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git fetch -q origin claude/cliente-online; then git switch -q --detach FETCH_HEAD; else git switch -q --orphan keep; fi
+          git rm -rfq --ignore-unmatch .
+          mv out/* . && rmdir out
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -q -m "Client built by run $run from $commit (VI:MP $vimp)"
+          git push origin HEAD:refs/heads/claude/cliente-online
