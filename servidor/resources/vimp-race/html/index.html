@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>VI:MP Race HUD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Prompt na rua (aperte E) -->
+  <div id="prompt" class="card hidden">
+    <div class="key">E</div>
+    <div class="prompt-text">
+      <div class="prompt-title" id="promptTitle">Vice City Sprint</div>
+      <div class="prompt-sub" id="promptSub">Iniciar corrida · 6 carros com NPCs</div>
+    </div>
+  </div>
+
+  <!-- Lobby -->
+  <div id="lobby" class="card hidden">
+    <div class="badge">CORRIDA</div>
+    <div class="lobby-title" id="lobbyTitle">Vice City Sprint</div>
+    <div class="lobby-stats" id="lobbyStats">1 jogador + 5 NPCs · 1 volta</div>
+    <div class="lobby-hint" id="lobbyHint">Aguardando /iniciar ou [E] no marcador</div>
+  </div>
+
+  <!-- Semaforo 3 - 2 - 1 - VAI! -->
+  <div id="countdown" class="hidden">
+    <div class="lights">
+      <span class="light" id="l1"></span>
+      <span class="light" id="l2"></span>
+      <span class="light" id="l3"></span>
+    </div>
+    <div class="cd-num" id="cdNum">3</div>
+  </div>
+
+  <!-- HUD durante a corrida -->
+  <div id="hud" class="hidden">
+    <div class="hud-top card">
+      <div class="pos-box">
+        <span class="pos-val" id="hudPos">1º</span>
+        <span class="pos-tot" id="hudTotal">/ 6</span>
+      </div>
+      <div class="meta-col">
+        <div class="hud-track" id="hudTrack">Vice City Sprint</div>
+        <div class="hud-row">
+          <span id="hudLap">VOLTA 1/1</span>
+          <span class="sep">·</span>
+          <span id="hudCp">CP 2/6</span>
+          <span class="sep">·</span>
+          <span id="hudTime">00:00.0</span>
+        </div>
+      </div>
+      <div class="nav-box">
+        <svg id="navArrow" viewBox="0 0 24 24" width="26" height="26">
+          <path d="M12 2L4.5 20.3 12 16.5l7.5 3.8z" fill="currentColor" />
+        </svg>
+        <div class="nav-dist" id="hudDist">0 m</div>
+      </div>
+    </div>
+    <div class="board card" id="hudBoard"></div>
+  </div>
+
+  <!-- Podio / Resultado -->
+  <div id="finish" class="card hidden">
+    <div class="finish-title" id="finishTitle">1º LUGAR</div>
+    <div class="finish-sub" id="finishSub">Vice City Sprint</div>
+    <div class="finish-time" id="finishTime"></div>
+    <div class="finish-list" id="finishList"></div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

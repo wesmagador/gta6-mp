@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>Menu de Interacao</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="backdrop" class="hidden"></div>
+
+  <div id="menu" class="hidden">
+    <div class="banner">
+      <svg class="globe" viewBox="0 0 120 120" aria-hidden="true">
+        <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="2.5"/>
+        <ellipse cx="60" cy="60" rx="26" ry="50" fill="none" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
+        <line x1="10" y1="60" x2="110" y2="60" stroke="rgba(255,255,255,0.18)" stroke-width="2"/>
+        <line x1="18" y1="35" x2="102" y2="35" stroke="rgba(255,255,255,0.14)" stroke-width="1.6"/>
+        <line x1="18" y1="85" x2="102" y2="85" stroke="rgba(255,255,255,0.14)" stroke-width="1.6"/>
+      </svg>
+      <button id="closeBtn" class="close-btn" type="button" title="Fechar (B / Esc)">&#x2715;</button>
+      <div class="banner-title">GTA 6 ONLINE</div>
+      <div class="banner-sub" id="onlineCount">1 jogador</div>
+    </div>
+
+    <div class="subbar">
+      <span id="menuTitle">MENU DE INTERACAO</span>
+      <span id="menuCounter">1 / 9</span>
+    </div>
+
+    <div class="rows" id="rows"></div>
+
+    <div class="scroll-ind" id="scrollInd">&#x25B2; &#x25BC;</div>
+
+    <div class="desc-box" id="descBox">Selecione uma opcao.</div>
+  </div>
+
+  <div id="hints" class="hidden">
+    <span class="hint"><kbd>Setas</kbd> / <kbd>Mouse</kbd> Navegar</span>
+    <span class="hint"><kbd>Enter</kbd> / <kbd>Clique</kbd> Selecionar</span>
+    <button id="hintBack" class="hint" type="button"><kbd>Backspace</kbd> Voltar</button>
+    <button id="hintClose" class="hint" type="button"><kbd>B</kbd> / <kbd>Esc</kbd> Fechar</button>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

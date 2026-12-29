@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <title>GTA Online HUD</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="bar" class="hidden">
+    <div class="rank-wrap">
+      <div class="rank-num" id="lvl">1</div>
+      <div class="rp-track"><div class="rp-fill" id="rpFill"></div></div>
+    </div>
+    <div class="info">
+      <div class="cash" id="cash">GTA$ 25.000</div>
+      <div class="bonus hidden" id="bonus">2x MODO LIVRE</div>
+    </div>
+  </div>
+
+  <div id="toast" class="hidden">
+    <div class="toast-reason" id="tReason">Recompensa</div>
+    <div class="toast-vals" id="tVals">+GTA$ 0 · +0 RP</div>
+    <div class="toast-tag hidden" id="tTag"></div>
+  </div>
+
+  <div id="lvlBanner" class="hidden">
+    <div class="lvl-sub">SUBIU DE NIVEL!</div>
+    <div class="lvl-big" id="lvlBig">NIVEL 2</div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
