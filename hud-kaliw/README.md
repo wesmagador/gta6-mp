@@ -1,28 +1,17 @@
-# HUD Kaliw para o VI:MP
+# Cliente online do GTA6 Kaliw
 
-Patch sobre o cliente oficial do [VI:MP](https://github.com/VI-MP/VI-MP) 0.3.9 (GPL-3.0, commit `20f8e41`). Muda so a aparencia e acrescenta duas opcoes. O protocolo, a sincronizacao e a verificacao de arquivos sao os oficiais.
+Patches sobre o cliente oficial do [VI:MP](https://github.com/VI-MP/VI-MP) 0.3.9 (GPL-3.0-or-later, commit `20f8e41`). O protocolo, a sincronizacao e a verificacao de arquivos sao os oficiais.
 
-- Painel do servidor, lista de jogadores, nomes, avisos e chat com o visual do painel de FPS do Kaliw, em portugues.
-- `hud_badge=0` no `vimp.ini` oculta o painel do servidor (embaixo). `hud_players=0` oculta a lista de jogadores (em cima). As duas valem com o jogo aberto e aparecem em **Online > HUD** no menu de pausa do Kaliw.
+- `0001-hud-kaliw.patch`: painel do servidor, lista de jogadores, nomes, avisos e chat com o visual do painel de FPS do Kaliw, em portugues. `hud_badge=0` e `hud_players=0` no `vimp.ini` ocultam o painel e a lista; as duas opcoes ficam em **Online > HUD** no menu de pausa.
+- `0002-parte-do-jogo.patch`: o cliente vira `gta6-online.dll`, uma parte do [jogo compilado](https://github.com/wesmagador/gta6-kaliw), e nao um mod. O jogo diz onde ficam o `vimp.ini` e os registros (`GTA6_ONLINE_DIR`) e qual e a pasta de mods (`GTA6_MODS_DIR`), que continua sendo informada aos servidores que a pedem.
 
 ## Compilar
 
-O workflow `hud-kaliw` baixa o codigo oficial, aplica o patch, compila e publica o `vimp.asi` e as imagens de previa como artefatos.
-
-## Instalar
-
-Com o jogo fechado, guarde o `vimp.asi` compilado em uma pasta sua e aponte para ele em `%APPDATA%\ViMP\config.ini`:
-
-```ini
-[vimp]
-asi = C:\caminho\hud-kaliw\vimp.asi
-```
-
-Nao substitua o `vimp.asi` da pasta do VI:MP: o launcher confere os arquivos oficiais. Para voltar ao HUD original, apague a linha `asi`.
+O workflow `hud-kaliw` baixa o codigo oficial, aplica os patches, compila e guarda o `gta6-online.dll` e as imagens de previa. O jogo baixa o arquivo da pagina de releases deste repositorio e confere o SHA-256.
 
 ## Limites
 
 - Este cliente nao e o oficial e se identifica com o proprio hash. Um servidor que so aceite arquivos oficiais pode recusar a entrada.
-- Ele vale para o VI:MP 0.3.9. Depois de uma atualizacao do VI:MP, compile de novo ou apague a linha `asi`.
+- Ele vale para o VI:MP 0.3.9. Depois de uma atualizacao do VI:MP, precisa ser compilado de novo.
 
 A fonte Archivo usa a licenca SIL Open Font License 1.1, incluida no patch.

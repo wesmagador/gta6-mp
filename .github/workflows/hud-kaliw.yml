@@ -1,6 +1,6 @@
 name: hud-kaliw
 
-# The VI:MP client with Kaliw's HUD (hud-kaliw/0001-hud-kaliw.patch), built from the official sources.
+# The VI:MP client with Kaliw's HUD as a part of the game (hud-kaliw/*.patch), built from the official sources.
 on:
   push:
     paths: ['hud-kaliw/**', '.github/workflows/hud-kaliw.yml']
@@ -34,6 +34,8 @@ jobs:
           git -C vimp checkout -q FETCH_HEAD
           git -C vimp apply --whitespace=nowarn ../hud-kaliw/0001-hud-kaliw.patch
           if ($LASTEXITCODE) { throw 'the HUD patch does not apply' }
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0002-parte-do-jogo.patch
+          if ($LASTEXITCODE) { throw 'the patch of the part of the game does not apply' }
       - name: Fetch libopus and V8
         working-directory: vimp
         run: |
@@ -74,10 +76,10 @@ jobs:
             & $exe none out/previews/hud-$s.png 1920 1080 $s
             if ($LASTEXITCODE) { throw "preview $s failed" }
           }
-          Copy-Item vimp/build/client/Release/vimp.asi, vimp/LICENSE, hud-kaliw/README.md out
-          (Get-FileHash out/vimp.asi -Algorithm SHA256).Hash
+          Copy-Item vimp/build/client/Release/gta6-online.dll, vimp/LICENSE, hud-kaliw/README.md, hud-kaliw/*.patch out
+          (Get-FileHash out/gta6-online.dll -Algorithm SHA256).Hash
       - uses: actions/upload-artifact@v4
         with:
-          name: vimp-hud-kaliw
+          name: gta6-online
           path: out
           if-no-files-found: error
