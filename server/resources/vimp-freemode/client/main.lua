@@ -271,8 +271,8 @@ CreateThread(function()
                 end
             elseif ev.kind == 'direcao' and veh ~= 0 then
                 local kmh = (GetEntitySpeed(veh) or 0.0) * 3.6
-                local hp = (type(GetVehicleBodyHealth) == 'function' and GetVehicleBodyHealth(veh)) or 1000.0
-                if lastBodyHp and hp < (lastBodyHp - 5.0) then
+                local hp = (type(GetVehicleBodyHealth) == 'function' and GetVehicleBodyHealth(veh)) or 1.0
+                if lastBodyHp and hp < (lastBodyHp - 0.005) then
                     cleanStreak = 0
                 end
                 lastBodyHp = hp

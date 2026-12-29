@@ -2,6 +2,8 @@
 
 local KVP_TT = 'vimp_freemode_tt_v1'
 local AUTO_INTERVAL_S = 360 -- 6 minutos entre eventos automaticos
+local ASKED_INTERVAL_S = 120 -- entre um evento e o proximo que um jogador pede
+local TOP_KMH = 520.0 -- mais que isto nenhum veiculo terrestre anda
 
 local spots = {
     { name = 'Vice Auto Customs',     x = -1618.1, y = 398.0,   z = 3.4  },
@@ -56,9 +58,10 @@ local timeTrials = {
 local rotation = { 'rei', 'velocidade', 'checkpoints', 'carga', 'direcao', 'alvo', 'combate' }
 local rotIdx = 0
 local lastAutoAt = 0
+local endedAt = nil
 local active = nil
 local ttRecords = {}
-local activeTT = {} -- [src] = { trial, startMs }
+local activeTT = {} -- [src] = { trial, startMs, cp }
 
 local function tell(src, text)
     if src == 0 then
@@ -66,6 +69,24 @@ local function tell(src, text)
     else
         TriggerClientEvent('chat:addMessage', src, { args = { 'eventos', tostring(text) } })
     end
+end
+
+-- Onde o servidor ve o jogador: o que o jogo dele diz ter alcancado so vale se ele estiver la.
+-- (A posicao chega um pouco atrasada: a 300 km/h sao uns 40 m.)
+local LATE = 45.0
+local function near(src, pt, radius)
+    local ped = GetPlayerPed(src)
+    if not pt or not ped or ped == 0 then return false end
+    local c = GetEntityCoords(ped)
+    if not c or (c.x == 0.0 and c.y == 0.0) then return false end
+    local dx, dy = c.x - pt.x, c.y - pt.y
+    return math.sqrt(dx * dx + dy * dy) <= radius + LATE
+end
+
+local function isAdmin(src, what)
+    if src == 0 then return true end
+    local ok, yes = pcall(IsPlayerAceAllowed, src, 'command.' .. what)
+    return ok and yes == true
 end
 
 local function broadcast(text)
@@ -155,6 +176,7 @@ local function endActiveEvent(silent)
     if not active then return end
     local ev = active
     active = nil
+    endedAt = GetGameTimer()
     TriggerClientEvent('vimp_fm:end', -1)
 
     if silent then return end
@@ -254,6 +276,7 @@ local function startEvent(kind)
     end
 
     lastAutoAt = now
+    active.startedAt = now
     broadcast(('EVENTO DO MODO LIVRE: %s! %s'):format(active.title, active.objective))
     syncEventState()
     return true
@@ -263,6 +286,32 @@ local function currentTimeTrial()
     local day = tonumber(os.date('%j')) or 0
     return timeTrials[(day % #timeTrials) + 1]
 end
+
+-- O que o servidor ve: a velocidade de cada um nos desafios de direcao, e os pontos do contra-relogio.
+CreateThread(function()
+    while true do
+        Wait(250)
+        if active and (active.kind == 'velocidade' or active.kind == 'direcao') then
+            active.seen = active.seen or {}
+            for _, pid in ipairs(GetPlayers()) do
+                local src = tonumber(pid)
+                local ped = GetPlayerPed(src)
+                local veh = ped and ped ~= 0 and GetVehiclePedIsIn(ped, false) or 0
+                if veh and veh ~= 0 then
+                    local kmh = (tonumber(GetEntitySpeed(veh)) or 0.0) * 3.6
+                    local seen = active.seen[src] or { top = 0.0, fast = 0 }
+                    seen.top = math.max(seen.top, kmh)
+                    if kmh >= 95.0 then seen.fast = seen.fast + 1 end
+                    active.seen[src] = seen
+                end
+            end
+        end
+        for src, tt in pairs(activeTT) do
+            local pt = tt.trial.points[tt.cp]
+            if pt and near(src, pt, 20.0) then tt.cp = tt.cp + 1 end
+        end
+    end
+end)
 
 -- Loop principal (scheduler + countdown)
 CreateThread(function()
@@ -290,11 +339,20 @@ RegisterNetEvent('vimp_fm:score', function(kind, value)
     local v = tonumber(value) or 0
     if v < 0 then return end
     if kind == 'velocidade' or kind == 'direcao' then
+        local seen = active.seen and active.seen[src]
+        if not seen or v ~= v then return end
+        -- O jogo mede mais vezes que o servidor (150 ms contra 250 ms); mais do que isso nao aconteceu.
+        local most = kind == 'velocidade' and math.min(seen.top * 1.1 + 15.0, TOP_KMH) or seen.fast * 2 + 4
+        v = math.min(v, most)
         if v > (active.scores[src] or 0) then
             active.scores[src] = v
         end
     elseif kind == 'rei' or kind == 'combate' then
-        active.scores[src] = (active.scores[src] or 0) + math.min(2, v)
+        active.lastAt = active.lastAt or {}
+        local now = GetGameTimer()
+        if now - (active.lastAt[src] or -1000) < 900 or not near(src, active.zone, active.zone.r) then return end
+        active.lastAt[src] = now
+        active.scores[src] = (active.scores[src] or 0) + 1
     end
 end)
 
@@ -304,6 +362,7 @@ RegisterNetEvent('vimp_fm:cpHit', function(cpId)
     local id = math.tointeger(tonumber(cpId))
     for _, cp in ipairs(active.checkpoints or {}) do
         if cp.id == id and not cp.taken then
+            if not near(src, cp, 18.0) then return end
             cp.taken = true
             active.scores[src] = (active.scores[src] or 0) + 1
             TriggerEvent('vimp_online:reward', src, 2500, 120, 'freemode', 'Checkpoint do Modo Livre')
@@ -321,17 +380,19 @@ end)
 RegisterNetEvent('vimp_fm:cargoPickup', function()
     local src = tonumber(source)
     if not active or active.kind ~= 'carga' or active.carrier ~= nil then return end
+    if not near(src, active.zone, active.zone.r) then return end
     active.carrier = src
     active.objective = (GetPlayerName(src) or 'Jogador') .. ' esta com a carga!'
     broadcast(('%s pegou a carga! Leve ate o destino.'):format(GetPlayerName(src) or ('#' .. src)))
     syncEventState()
 end)
 
-RegisterNetEvent('vimp_fm:cargoDrop', function(x, y, z)
+RegisterNetEvent('vimp_fm:cargoDrop', function()
     local src = tonumber(source)
     if not active or active.kind ~= 'carga' or active.carrier ~= src then return end
     active.carrier = nil
-    active.zone = { x = tonumber(x) or active.zone.x, y = tonumber(y) or active.zone.y, z = tonumber(z) or active.zone.z, r = 18.0 }
+    local c = GetEntityCoords(GetPlayerPed(src))
+    if c and not (c.x == 0.0 and c.y == 0.0) then active.zone = { x = c.x, y = c.y, z = c.z, r = 18.0 } end
     active.objective = 'A carga caiu! Recupere-a antes dos outros!'
     broadcast('A carga caiu no chao! Qualquer jogador pode pegar.')
     syncEventState()
@@ -340,6 +401,7 @@ end)
 RegisterNetEvent('vimp_fm:cargoDeliver', function()
     local src = tonumber(source)
     if not active or active.kind ~= 'carga' or active.carrier ~= src then return end
+    if not near(src, active.dropoff, active.dropoff.r) then return end
     active.scores[src] = 1
     broadcast(('%s entregou a carga e venceu a Disputa de Carga!'):format(GetPlayerName(src) or ('#' .. src)))
     endActiveEvent(false)
@@ -347,7 +409,9 @@ end)
 
 RegisterNetEvent('vimp_fm:targetKilled', function()
     local src = tonumber(source)
-    if not active or active.kind ~= 'alvo' then return end
+    if not active or active.kind ~= 'alvo' or src ~= active.host then return end
+    -- (O alvo so existe no jogo do anfitriao. Uma arma de longe alcanca uns 300 m.)
+    if GetGameTimer() - active.startedAt < 5000 or not near(src, active.zone, 300.0) then return end
     active.scores[src] = 1
     broadcast(('%s eliminou o alvo prioritario!'):format(GetPlayerName(src) or ('#' .. src)))
     endActiveEvent(false)
@@ -356,7 +420,12 @@ end)
 RegisterNetEvent('vimp_fm:targetPos', function(x, y, z)
     local src = tonumber(source)
     if not active or active.kind ~= 'alvo' or src ~= active.host then return end
-    active.zone = { x = tonumber(x) or active.zone.x, y = tonumber(y) or active.zone.y, z = tonumber(z) or active.zone.z, r = 20.0 }
+    x, y, z = tonumber(x), tonumber(y), tonumber(z)
+    if not (x and y and z) or not (math.abs(x) < 50000 and math.abs(y) < 50000 and math.abs(z) < 5000) then return end
+    -- (Um alvo em fuga nao salta pelo mapa.)
+    local dx, dy = x - active.zone.x, y - active.zone.y
+    if math.sqrt(dx * dx + dy * dy) > 150.0 then return end
+    active.zone = { x = x, y = y, z = z, r = 20.0 }
 end)
 
 -- Time Trials (Contra o Relogio solo)
@@ -364,6 +433,10 @@ RegisterNetEvent('vimp_fm:ttFinish', function(trialId, elapsedMs)
     local src = tonumber(source)
     local tt = activeTT[src]
     if not tt or tt.trial.id ~= trialId then return end
+    if tt.cp <= #tt.trial.points then
+        activeTT[src] = nil
+        return tell(src, 'O servidor nao viu voce passar por todos os pontos: este tempo nao vale.')
+    end
     local ms = math.max(1000, GetGameTimer() - tt.startMs)
     activeTT[src] = nil
     local rec = ttRecords[tt.trial.id]
@@ -402,6 +475,13 @@ end, false)
 RegisterCommand('evento', function(src, args)
     local sub = tostring(args[1] or ''):lower()
     if sub == '' then return ExecuteCommand('eventos') end
+    if sub ~= 'timetrial' and not isAdmin(src, 'evento') then
+        -- Um jogador pede um evento quando nao ha outro; parar ou trocar e dos admins.
+        if sub == 'parar' then return tell(src, 'Apenas admins podem parar um evento.') end
+        if active then return tell(src, 'Ja ha um evento ativo. Aguarde ele terminar.') end
+        local left = endedAt and ASKED_INTERVAL_S - (GetGameTimer() - endedAt) // 1000 or 0
+        if left > 0 then return tell(src, ('Aguarde %d s para pedir outro evento.'):format(left)) end
+    end
     if sub == 'parar' then
         if not active then return tell(src, 'Nenhum evento ativo.') end
         endActiveEvent(true)
@@ -416,7 +496,7 @@ RegisterCommand('evento', function(src, args)
     if sub == 'timetrial' then
         local tt = currentTimeTrial()
         if src == 0 then return tell(0, 'Use /tt no jogo.') end
-        activeTT[src] = { trial = tt, startMs = GetGameTimer() }
+        activeTT[src] = { trial = tt, startMs = GetGameTimer(), cp = 1 }
         TriggerClientEvent('vimp_fm:ttStart', src, tt, false)
         return
     end
@@ -436,7 +516,7 @@ local function cmdTimeTrial(src, args)
     end
     local tt = currentTimeTrial()
     local rec = ttRecords[tt.id]
-    activeTT[src] = { trial = tt, startMs = GetGameTimer() }
+    activeTT[src] = { trial = tt, startMs = GetGameTimer(), cp = 1 }
     TriggerClientEvent('vimp_fm:ttStart', src, tt, sub == 'ir')
     tell(src, ('%s iniciado! Tempo-alvo: %s%s'):format(
         tt.name, fmtTime(tt.parMs), rec and (' | Recorde: ' .. fmtTime(rec.ms) .. ' (' .. rec.holder .. ')') or ''))

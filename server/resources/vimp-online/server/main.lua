@@ -1,12 +1,20 @@
 -- vimp-online (server): economia GTA$, RP/nivel, bonus semanais e de fim de semana,
--- loja de veiculos com descontos rotativos, garagem persistente e ranking.
+-- loja de veiculos com descontos rotativos, garagem persistente, ranking e o personagem de cada jogador
+-- (posicao, modelo, roupa, armas e vida), que fica aqui e nao tem relacao com o save da historia.
 
-local KVP_PROFILES = 'vimp_online_profiles_v1'
+-- Um registro por jogador. O v1 guardava todos num texto so: e lido uma vez e fica como estava.
+local KVP_PROFILE = 'perfil:'
+local KVP_PROFILES_V1 = 'vimp_online_profiles_v1'
+local KVP_MOVED = 'vimp_online_moved_v2'
+local SAVE_EVERY_MS = 30000
+local MAX_CLOTHES, MAX_WEAPONS = 64, 48
 local KVP_WEEK_MODE = 'vimp_online_week_mode_v1'
 
 local START_CASH = 25000
 local profiles = {} -- [identifier] = { name, cash, rp, level, garage={}, stats={} }
 local idBySrc = {}  -- [src] = identifier
+local restored = {} -- [src] = true: o jogo ja tem o personagem; antes disso nada dele e guardado
+local dirty = {}    -- [identifier] = true: mudou desde a ultima gravacao
 
 local weekMode = 'auto' -- 'auto', '1'..'4', '2x'
 local seasonalMult = 1.0
@@ -92,10 +100,36 @@ end
 
 local function loadData()
     if type(GetResourceKvpString) ~= 'function' then return end
-    local okP, rawP = pcall(GetResourceKvpString, KVP_PROFILES)
-    if okP then
-        local decoded = safeJsonDecode(rawP)
-        if type(decoded) == 'table' then profiles = decoded end
+    local find = StartFindKvp(KVP_PROFILE)
+    while true do
+        local key = FindKvp(find)
+        if not key then break end
+        local p = safeJsonDecode(GetResourceKvpString(key))
+        if p then
+            profiles[key:sub(#KVP_PROFILE + 1)] = p
+        else
+            print('[online] AVISO: um perfil guardado nao pode ser lido e ficou como estava.')
+        end
+    end
+    EndFindKvp(find)
+    if GetResourceKvpString(KVP_MOVED) ~= '1' then
+        local raw = GetResourceKvpString(KVP_PROFILES_V1)
+        local old = safeJsonDecode(raw)
+        local moved, named = 0, 0
+        for id, p in pairs(old or {}) do
+            -- (Um perfil so pelo nome seria de quem usasse aquele nome.)
+            if type(p) ~= 'table' or not tostring(id):find('^license') then
+                named = named + 1
+            elseif not profiles[id] then
+                profiles[id] = p
+                local text = safeJsonEncode(p)
+                if text then SetResourceKvp(KVP_PROFILE .. id, text) end
+                moved = moved + 1
+            end
+        end
+        -- (Um v1 que nao se le fica para outra vez.)
+        if old or not raw or raw == '' then SetResourceKvp(KVP_MOVED, '1') end
+        print(('[online] %d perfil(is) passados para um registro cada, %d sem licenca deixados no antigo.'):format(moved, named))
     end
     local okW, rawW = pcall(GetResourceKvpString, KVP_WEEK_MODE)
     if okW and type(rawW) == 'string' and rawW ~= '' then
@@ -103,10 +137,11 @@ local function loadData()
     end
 end
 
-local function saveProfiles()
-    if type(SetResourceKvp) ~= 'function' then return end
-    local raw = safeJsonEncode(profiles)
-    if raw then pcall(SetResourceKvp, KVP_PROFILES, raw) end
+local function saveProfile(id)
+    local p = id and profiles[id]
+    if not p or p.guest then return end
+    local raw = safeJsonEncode(p)
+    if raw and pcall(SetResourceKvp, KVP_PROFILE .. id, raw) then dirty[id] = nil end
 end
 
 local function saveWeekMode()
@@ -126,10 +161,8 @@ local function playerIdentifier(src)
         local ok, lic = pcall(GetPlayerIdentifierByType, src, 'license')
         if ok and type(lic) == 'string' and lic ~= '' then id = lic end
     end
-    if not id then
-        local name = GetPlayerName(src) or ('player_' .. tostring(src))
-        id = 'name:' .. name:lower()
-    end
+    -- Sem licenca o perfil vale so ate sair: pelo nome, qualquer um poderia usar o de outro.
+    if not id then return 'guest:' .. tostring(src) end
     idBySrc[src] = id
     return id
 end
@@ -147,8 +180,9 @@ local function ensureProfile(src)
             garage = {},
             stats = { races = 0, events = 0, timetrials = 0, collectibles = 0 },
         }
+        if id:find('^guest:') then p.guest = true end
         profiles[id] = p
-        saveProfiles()
+        saveProfile(id)
     else
         p.name = name
         if type(p.garage) ~= 'table' then p.garage = {} end
@@ -232,7 +266,7 @@ end
 local function addReward(src, baseCash, baseRp, category, reason)
     src = math.tointeger(tonumber(src))
     if not src or src <= 0 or not GetPlayerName(src) then return 0, 0 end
-    local p = ensureProfile(src)
+    local p, id = ensureProfile(src)
     local mult, tags = totalMultiplier(category)
     local cash = math.max(0, math.floor((tonumber(baseCash) or 0) * mult + 0.5))
     local rp = math.max(0, math.floor((tonumber(baseRp) or 0) * mult + 0.5))
@@ -252,7 +286,7 @@ local function addReward(src, baseCash, baseRp, category, reason)
         p.level = p.level + 1
         leveledUp = true
     end
-    saveProfiles()
+    saveProfile(id)
     syncProfile(src)
 
     local tagStr = (#tags > 0) and table.concat(tags, ' · ') or ''
@@ -306,12 +340,108 @@ end
 RegisterNetEvent('vimp_online:ready', function()
     local src = tonumber(source)
     if src and src > 0 then
+        restored[src] = nil
         syncProfile(src)
+        local p = ensureProfile(src)
+        TriggerClientEvent('vimp_online:character', src, type(p.char) == 'table' and p.char or false)
+    end
+end)
+
+-- O personagem ---------------------------------------------------------------------------------------------------
+
+local function charOf(src)
+    local p, id = ensureProfile(src)
+    if type(p.char) ~= 'table' then p.char = {} end
+    return p.char, id
+end
+
+local function sound(v, limit)
+    v = tonumber(v)
+    return v and v == v and math.abs(v) <= limit
+end
+
+-- Onde esta e como esta: e o que o servidor mesmo sabe do jogador.
+local function sample(src)
+    if not restored[src] or not GetPlayerName(src) then return end
+    local ped = GetPlayerPed(src)
+    if not ped or ped == 0 then return end
+    local health = math.floor(tonumber(GetEntityHealth(ped)) or 0)
+    -- (Morto: volta como estava antes.)
+    if health <= 0 then return end
+    local c = GetEntityCoords(ped)
+    if not c or (c.x == 0.0 and c.y == 0.0) or not (sound(c.x, 50000) and sound(c.y, 50000) and sound(c.z, 5000)) then return end
+    local char, id = charOf(src)
+    local h = math.deg(tonumber(GetEntityHeading(ped)) or 0.0) % 360
+    local tenth = function(v) return math.floor(v * 10 + 0.5) / 10 end
+    char.x, char.y, char.z, char.h, char.health = tenth(c.x), tenth(c.y), tenth(c.z), tenth(h), health
+    local model = GetEntityModel(ped)
+    if model and model ~= 0 then char.model = ('0x%016X'):format(model) end
+    dirty[id] = true
+end
+
+-- O jogo do jogador ja o pos como estava (ou e novo aqui): dai em diante o que muda e guardado.
+RegisterNetEvent('vimp_online:restored', function()
+    local src = tonumber(source)
+    if src and src > 0 then restored[src] = true end
+end)
+
+local function hashes(list, most, read)
+    if type(list) ~= 'table' or #list > most then return nil end
+    local out = {}
+    for i = 1, #list do
+        local v = read(list[i])
+        if not v then return nil end
+        out[i] = v
+    end
+    return out
+end
+
+local function hash(v)
+    v = math.tointeger(tonumber(v))
+    return v and v >= 0 and v <= 0xFFFFFFFF and v or nil
+end
+
+-- Roupa e armas so o jogo do jogador conhece.
+RegisterNetEvent('vimp_online:look', function(clothes, weapons)
+    local src = tonumber(source)
+    if not src or not restored[src] then return end
+    local char, id = charOf(src)
+    local wears = hashes(clothes, MAX_CLOTHES, function(piece)
+        if type(piece) ~= 'table' then return nil end
+        local item, variant = hash(piece[1]), hash(piece[2])
+        return item and item ~= 0 and variant and { item, variant } or nil
+    end)
+    local carries = hashes(weapons, MAX_WEAPONS, function(w) w = hash(w) return w ~= 0 and w or nil end)
+    if wears and #wears > 0 then char.clothes = wears end
+    if carries then char.weapons = carries end
+    dirty[id] = true
+end)
+
+CreateThread(function()
+    local saved = GetGameTimer()
+    while true do
+        Wait(5000)
+        for _, pid in ipairs(GetPlayers()) do sample(tonumber(pid)) end
+        if GetGameTimer() - saved >= SAVE_EVERY_MS then
+            saved = GetGameTimer()
+            for id in pairs(dirty) do saveProfile(id) end
+        end
     end
 end)
 
 AddEventHandler('playerDropped', function()
-    idBySrc[tonumber(source) or 0] = nil
+    local src = tonumber(source) or 0
+    sample(src)
+    saveProfile(idBySrc[src])
+    profiles['guest:' .. src] = nil
+    dirty['guest:' .. src] = nil
+    idBySrc[src], restored[src] = nil, nil
+end)
+
+AddEventHandler('onResourceStop', function(name)
+    if name ~= GetCurrentResourceName() then return end
+    for _, pid in ipairs(GetPlayers()) do sample(tonumber(pid)) end
+    for id in pairs(dirty) do saveProfile(id) end
 end)
 
 -- Comandos
@@ -393,7 +523,7 @@ RegisterCommand('comprar', function(src, args)
         if c.id == id then car = c break end
     end
     if not car then return tell(src, 'Uso: /comprar <1-10>  (veja /loja)') end
-    local p = ensureProfile(src)
+    local p, profileId = ensureProfile(src)
     for _, owned in ipairs(p.garage) do
         if owned.model == car.model then
             return tell(src, ('Voce ja possui o %s! Use /garagem para retirar.'):format(car.name))
@@ -405,7 +535,7 @@ RegisterCommand('comprar', function(src, args)
     end
     p.cash = p.cash - price
     p.garage[#p.garage + 1] = { model = car.model, name = car.name, plate = car.plate }
-    saveProfiles()
+    saveProfile(profileId)
     syncProfile(src)
     local dNote = (disc > 0) and (' com ' .. math.floor(disc * 100) .. '% de desconto') or ''
     tell(src, ('Comprado: %s por %s%s! Retire com /carro %d.'):format(car.name, fmtCash(price), dNote, #p.garage))
@@ -443,14 +573,16 @@ RegisterCommand('pagar', function(src, args)
     if not target or amount <= 0 or target == src or not GetPlayerName(target) then
         return tell(src, 'Uso: /pagar <id_do_jogador> <valor>')
     end
-    local sender = ensureProfile(src)
+    local sender, senderId = ensureProfile(src)
     if sender.cash < amount then
         return tell(src, ('Saldo insuficiente (%s).'):format(fmtCash(sender.cash)))
     end
-    local recv = ensureProfile(target)
+    local recv, recvId = ensureProfile(target)
+    if senderId == recvId then return tell(src, 'Os dois usam o mesmo personagem.') end
     sender.cash = sender.cash - amount
     recv.cash = recv.cash + amount
-    saveProfiles()
+    saveProfile(senderId)
+    saveProfile(recvId)
     syncProfile(src)
     syncProfile(target)
     tell(src, ('Voce enviou %s para %s.'):format(fmtCash(amount), recv.name))
@@ -460,7 +592,7 @@ end, false)
 RegisterCommand('ranking', function(src)
     local list = {}
     for _, p in pairs(profiles) do
-        list[#list + 1] = p
+        if type(p) == 'table' then list[#list + 1] = p end
     end
     table.sort(list, function(a, b)
         if (a.level or 1) ~= (b.level or 1) then return (a.level or 1) > (b.level or 1) end

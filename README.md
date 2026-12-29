@@ -53,6 +53,12 @@ systemctl restart vimp-server       # depois de mudar o server.cfg
 
 Abra [`server/windows/Iniciar_Servidor.bat`](server/windows/Iniciar_Servidor.bat).
 
+### Personagem
+
+O `vimp-online` guarda cada jogador no servidor, pela licenca do jogo: posicao, modelo, roupa, armas, vida, dinheiro, nivel e garagem. Nada disso vem do save da historia nem vai para ele. Fica no `vimp.db`, um registro por jogador, gravado a cada 30 s, a cada compra ou premio e ao sair. Quem entra sem licenca joga, mas nada fica guardado.
+
+Corridas, eventos e colecionaveis so pagam quando o servidor ve o jogador no lugar (`lua5.4 tests/plugins.lua` confere). Um jogador pode pedir um evento com `/evento` quando nao ha outro; parar ou trocar e dos admins.
+
 ### Lista publica
 
 O `sv_master 1` do [`server.cfg`](server/server.cfg) avisa a lista uma vez por minuto. Ela so mostra o servidor se conseguir alcanca-lo de volta, entao a porta **7757 precisa estar aberta em UDP e em TCP** no roteador e no firewall. O console diz o resultado:

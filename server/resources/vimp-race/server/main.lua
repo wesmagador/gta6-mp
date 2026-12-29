@@ -70,6 +70,24 @@ local function tell(src, text)
     end
 end
 
+-- Onde o servidor ve o jogador: o que o jogo dele diz ter alcancado so vale se ele estiver la.
+-- (A posicao chega um pouco atrasada: a 300 km/h sao uns 40 m.)
+local LATE = 45.0
+local function near(src, pt, radius)
+    local ped = GetPlayerPed(src)
+    if not pt or not ped or ped == 0 then return false end
+    local c = GetEntityCoords(ped)
+    if not c or (c.x == 0.0 and c.y == 0.0) then return false end
+    local dx, dy = c.x - pt.x, c.y - pt.y
+    return math.sqrt(dx * dx + dy * dy) <= radius + LATE
+end
+
+local function isAdmin(src, what)
+    if src == 0 then return true end
+    local ok, yes = pcall(IsPlayerAceAllowed, src, 'command.' .. what)
+    return ok and yes == true
+end
+
 local function broadcast(text)
     print('[corrida] ' .. tostring(text))
     TriggerClientEvent('chat:addMessage', -1, { args = { 'corrida', tostring(text) } })
@@ -173,6 +191,13 @@ local function dist2d(a, b)
     local dx = (a.x or 0.0) - (b.x or 0.0)
     local dy = (a.y or 0.0) - (b.y or 0.0)
     return math.sqrt(dx * dx + dy * dy)
+end
+
+-- O premio inteiro e de uma pista de 2 km ou mais: uma de 40 m entre dois pontos nao paga como uma corrida.
+local function rewardShare(race)
+    local length = 0.0
+    for i = 2, #race.track.points do length = length + dist2d(race.track.points[i - 1], race.track.points[i]) end
+    return math.min(1.0, length * race.laps / 2000.0)
 end
 
 local function headingDeg(fromPt, toPt)
@@ -600,8 +625,9 @@ local function handleCheckpointHit(race, r, isHuman, src)
         if isHuman then
             TriggerClientEvent('vimp_race:finished', src, pos, #ordered, r.finishMs, recTag ~= '')
             local rewardCash = (pos == 1 and 25000) or (pos == 2 and 15000) or (pos == 3 and 10000) or 6000
+            local share = race.track.builtin and 1.0 or rewardShare(race)
             local rewardRp = (pos == 1 and 1200) or (pos == 2 and 800) or (pos == 3 and 500) or 300
-            TriggerEvent('vimp_online:reward', src, rewardCash, rewardRp, 'race',
+            TriggerEvent('vimp_online:reward', src, math.floor(rewardCash * share), math.floor(rewardRp * share), 'race',
                 ('Corrida %s (%do lugar)'):format(race.track.name, pos))
         end
         pushRanks(race)
@@ -653,15 +679,12 @@ RegisterNetEvent('vimp_race:startAtTrigger', function(trackIdx)
     tell(src, ('Ja existe uma corrida ativa: "%s".'):format(activeRace.track.name))
 end)
 
-RegisterNetEvent('vimp_race:progress', function(raceId, cp, lap, dist)
+-- So a distancia: em que ponto e volta esta, o servidor conta pelos pontos por onde o viu passar.
+RegisterNetEvent('vimp_race:progress', function(raceId, _, _, dist)
     local src = tonumber(source)
     if not activeRace or activeRace.id ~= raceId or activeRace.state ~= 'racing' then return end
     local r = activeRace.racers[src]
     if not r or r.finished then return end
-    local nCp = math.tointeger(tonumber(cp))
-    local nLap = math.tointeger(tonumber(lap))
-    if nCp and nCp >= 1 and nCp <= #activeRace.track.points then r.cp = nCp end
-    if nLap and nLap >= 1 and nLap <= activeRace.laps then r.lap = nLap end
     local d = tonumber(dist)
     if d and d >= 0.0 then r.dist = d end
 end)
@@ -673,6 +696,7 @@ RegisterNetEvent('vimp_race:hitCp', function(raceId, cp, lap)
     if not r or r.finished then return end
     if math.tointeger(tonumber(cp)) ~= r.cp then return end
     if lap and math.tointeger(tonumber(lap)) ~= r.lap then return end
+    if not near(src, activeRace.track.points[r.cp], 30.0) then return end
     handleCheckpointHit(activeRace, r, true, src)
 end)
 
@@ -715,6 +739,7 @@ RegisterNetEvent('vimp_race:wpResult', function(ok, sx, sy, sz, ex, ey, ez, errM
     end
     local p1 = { x = tonumber(sx) or 0.0, y = tonumber(sy) or 0.0, z = tonumber(sz) or 0.0 }
     local p2 = { x = tonumber(ex) or 0.0, y = tonumber(ey) or 0.0, z = tonumber(ez) or 0.0 }
+    if not near(src, p1, 30.0) then return end
     if dist2d(p1, p2) < 40.0 then
         tell(src, 'O ponto marcado no mapa precisa estar a pelo menos 40 m de voce.')
         return
@@ -732,6 +757,8 @@ RegisterNetEvent('vimp_race:pointResult', function(x, y, z)
     local src = tonumber(source)
     local b = builders[src]
     if not b then return end
+    if #b.points >= 60 then return tell(src, 'Uma pista tem no maximo 60 pontos.') end
+    if not near(src, { x = tonumber(x) or 0.0, y = tonumber(y) or 0.0 }, 30.0) then return end
     local pt = {
         x = math.floor((tonumber(x) or 0.0) * 10 + 0.5) / 10,
         y = math.floor((tonumber(y) or 0.0) * 10 + 0.5) / 10,
@@ -852,6 +879,9 @@ RegisterCommand('corrida', function(src, args)
         local replaced = false
         for i, old in ipairs(customTracks) do
             if old.id == id then
+                if old.author ~= track.author and not isAdmin(src, 'corrida') then
+                    return tell(src, 'Ja existe uma pista com este nome, de outro jogador. Escolha outro com /corrida criar.')
+                end
                 customTracks[i] = track
                 replaced = true
                 break

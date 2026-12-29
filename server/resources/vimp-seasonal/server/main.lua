@@ -45,6 +45,7 @@ local mode = 'auto'
 local dailyClaims = {}
 local collected = {} -- [playerKey] = { [themeId] = { [spotId] = true } }
 local activeTheme = nil
+local haunted = {} -- [src] = quando o Veiculo Assombrado apareceu
 
 local function tell(src, text)
     if src == 0 then
@@ -52,6 +53,18 @@ local function tell(src, text)
     else
         TriggerClientEvent('chat:addMessage', src, { args = { 'sazonal', tostring(text) } })
     end
+end
+
+-- Onde o servidor ve o jogador: o que o jogo dele diz ter alcancado so vale se ele estiver la.
+-- (A posicao chega um pouco atrasada: a 300 km/h sao uns 40 m.)
+local LATE = 45.0
+local function near(src, pt, radius)
+    local ped = GetPlayerPed(src)
+    if not pt or not ped or ped == 0 then return false end
+    local c = GetEntityCoords(ped)
+    if not c or (c.x == 0.0 and c.y == 0.0) then return false end
+    local dx, dy = c.x - pt.x, c.y - pt.y
+    return math.sqrt(dx * dx + dy * dy) <= radius + LATE
 end
 
 local function broadcast(text)
@@ -104,7 +117,8 @@ local function playerKey(src)
         local ok, lic = pcall(GetPlayerIdentifierByType, src, 'license')
         if ok and type(lic) == 'string' and lic ~= '' then return lic end
     end
-    return 'name:' .. (GetPlayerName(src) or tostring(src)):lower()
+    -- Pelo nome, qualquer um poderia gastar ou refazer o que e de outro.
+    return nil
 end
 
 local function resolveTheme()
@@ -122,7 +136,7 @@ end
 local function remainingSpotsFor(src)
     if not activeTheme then return {}, 0 end
     local pk = playerKey(src)
-    local byTheme = (collected[pk] and collected[pk][activeTheme.id]) or {}
+    local byTheme = (pk and collected[pk] and collected[pk][activeTheme.id]) or {}
     local list = {}
     local done = 0
     for _, s in ipairs(collectibleSpots) do
@@ -185,6 +199,7 @@ CreateThread(function()
             if #ids > 0 then
                 local chosen = tonumber(ids[math.random(1, #ids)])
                 if chosen then
+                    haunted[chosen] = GetGameTimer()
                     TriggerClientEvent('vimp_seasonal:slasher', chosen)
                     tell(chosen, 'Um Veiculo Assombrado apareceu atras de voce! Sobreviva ou destrua ele!')
                 end
@@ -205,10 +220,11 @@ RegisterNetEvent('vimp_seasonal:collect', function(spotId)
     if not id then return end
     local valid = false
     for _, s in ipairs(collectibleSpots) do
-        if s.id == id then valid = true break end
+        if s.id == id then valid = near(src, s, 16.0) break end
     end
     if not valid then return end
     local pk = playerKey(src)
+    if not pk then return end
     collected[pk] = collected[pk] or {}
     collected[pk][activeTheme.id] = collected[pk][activeTheme.id] or {}
     local key = tostring(id)
@@ -231,7 +247,15 @@ end)
 RegisterNetEvent('vimp_seasonal:slasherWin', function()
     local src = tonumber(source)
     if not activeTheme or activeTheme.id ~= 'halloween' then return end
+    -- Uma vez por aparicao, e so enquanto ela dura (45 s, e um pouco para carregar).
+    local at = haunted[src]
+    if not at or GetGameTimer() - at > 75000 then return end
+    haunted[src] = nil
     TriggerEvent('vimp_online:reward', src, 20000, 1000, 'seasonal', 'Sobreviveu ao Veiculo Assombrado!')
+end)
+
+AddEventHandler('playerDropped', function()
+    haunted[tonumber(source) or 0] = nil
 end)
 
 RegisterCommand('sazonal', function(src, args)
@@ -274,7 +298,9 @@ RegisterCommand('presente', function(src)
         return tell(src, 'Nenhum evento sazonal ativo para resgatar recompensa diaria.')
     end
     local today = os.date('%Y-%m-%d')
-    local key = playerKey(src) .. ':' .. activeTheme.id .. ':' .. today
+    local pk = playerKey(src)
+    if not pk then return tell(src, 'Seu jogo nao mandou a licenca: sem ela nao ha premio diario.') end
+    local key = pk .. ':' .. activeTheme.id .. ':' .. today
     if dailyClaims[key] then
         return tell(src, ('Voce ja resgatou seu premio diario de %s hoje!'):format(activeTheme.name))
     end
