@@ -7,7 +7,7 @@ Patches sobre o cliente oficial do [VI:MP](https://github.com/VI-MP/VI-MP) 0.3.9
 
 ## Compilar
 
-O workflow `hud-kaliw` baixa o codigo oficial, aplica os patches, compila e guarda o `gta6-online.dll` e as imagens de previa. O jogo baixa o arquivo da pagina de releases deste repositorio e confere o SHA-256.
+O workflow `hud-kaliw` baixa o codigo oficial, aplica os patches, compila e guarda o `gta6-online.dll` e as imagens de previa. O workflow `guardar-cliente` deixa o resultado no branch `claude/cliente-online`, de onde a compilacao do jogo baixa o arquivo e confere o SHA-256. Nao apague esse branch.
 
 ## Limites
 
