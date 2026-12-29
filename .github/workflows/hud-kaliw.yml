@@ -36,6 +36,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'the HUD patch does not apply' }
           git -C vimp apply --whitespace=nowarn ../hud-kaliw/0002-parte-do-jogo.patch
           if ($LASTEXITCODE) { throw 'the patch of the part of the game does not apply' }
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0003-entrar-sem-reiniciar.patch
+          if ($LASTEXITCODE) { throw 'the patch for joining without a restart does not apply' }
       - name: Fetch libopus and V8
         working-directory: vimp
         run: |

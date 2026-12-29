@@ -1,0 +1,513 @@
+diff --git a/client/freeroam.h b/client/freeroam.h
+index d3cc555..bd38218 100644
+--- a/client/freeroam.h
++++ b/client/freeroam.h
+@@ -297,6 +297,11 @@ int guardedPlacesKnown() {
+     } __except (EXCEPTION_EXECUTE_HANDLER) { return 0; }
+ }
+ 
++// The places turned off, by the hash of their name: the ones a player who leaves for the story gets back (session.h).
++constexpr uint32_t kMostOff = 4096;
++uint32_t g_offNames[kMostOff];
++uint32_t g_offCount = 0;
++
+ // Turns off the missions and side jobs that are on; how many, -1 on a fault or a table that does not look right.
+ int guardedMissionsOff() {
+     int off = 0;
+@@ -318,6 +323,7 @@ int guardedMissionsOff() {
+                     uint32_t name = *reinterpret_cast<uint32_t*>(category);
+                     if (name == kCategoryMissions || name == kCategorySideJobs) {
+                         _InterlockedAnd(flags, ~1L);
++                        if (g_offCount < kMostOff) g_offNames[g_offCount++] = *reinterpret_cast<uint32_t*>(place);
+                         ++off;
+                         break;
+                     }
+@@ -329,6 +335,39 @@ int guardedMissionsOff() {
+     } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
+ }
+ 
++// Turns those on again. The table may have moved meanwhile: each is looked up by its name.
++int guardedMissionsBack() {
++    int on = 0;
++    __try {
++        uintptr_t base = reinterpret_cast<uintptr_t>(getGameBase());
++        uint32_t size = *reinterpret_cast<uint32_t*>(base + kPlacesSize);
++        uintptr_t groups = *reinterpret_cast<uintptr_t*>(base + kPlacesGroups);
++        if (!size || !groups || size > 65536 || (size & (size - 1))) return -1;
++        for (uint32_t i = 0; i < size; ++i) {
++            uintptr_t group = groups + static_cast<uintptr_t>(i) * kPlaceGroupSize;
++            for (uint32_t k = 0; k < 16; ++k) {
++                if (*reinterpret_cast<uint8_t*>(group + k) & 0x80) continue;
++                uintptr_t place = group + 16 + k * kPlaceSize;
++                const uint32_t name = *reinterpret_cast<uint32_t*>(place);
++                for (uint32_t n = 0; n < g_offCount; ++n)
++                    if (g_offNames[n] == name) {
++                        _InterlockedOr(reinterpret_cast<volatile long*>(place + kPlaceFlags), 1L);
++                        ++on;
++                        break;
++                    }
++            }
++        }
++        return on;
++    } __except (EXCEPTION_EXECUTE_HANDLER) { return -1; }
++}
++
++int missionsBack() {
++    if (!g_offCount || !guardedPlacesKnown()) return 0;
++    const int on = guardedMissionsBack();
++    g_offCount = 0;
++    return on;
++}
++
+ // Every 2 s with the icons: the game turns some on later (a save's, when the one before them is done).
+ void hideMissions() {
+     if (g.missionFault) return;
+diff --git a/client/pausemenu_rows.h b/client/pausemenu_rows.h
+index 795e68b..3572d64 100644
+--- a/client/pausemenu_rows.h
++++ b/client/pausemenu_rows.h
+@@ -40,6 +40,7 @@ std::atomic<uint32_t> g_language{0};  // GET_CURRENT_LANGUAGE as last read (read
+ // The game's own icons, in its pausemenu_textures (each has its _focus).
+ constexpr const char* kLeaveIcon = "index_personal";
+ constexpr const char* kQuitIcon = "index_quit";
++std::atomic<bool> g_idle{false};      // in the story after a server (session.h): the menu is the game's own
+ std::atomic<bool> g_leave{false};     // Disconnect was picked: the script thread leaves (takeLeave)
+ 
+ // ASCII only: the game's menu font may lack "·".
+@@ -92,6 +93,11 @@ void listPages(std::vector<pm::Page>& all, Built& b) {
+ std::vector<pm::Page> pages() {
+     Built b;
+     std::vector<pm::Page> all;
++    if (g_idle) {
++        std::lock_guard<std::mutex> lk(g_mu);
++        g_built = Built{};
++        return all;
++    }
+     if (kShowList) listPages(all, b);
+     const auto ask = [&](const char* title, const char* yes, const char* icon) {
+         pm::Entry e;
+diff --git a/client/scripts.cpp b/client/scripts.cpp
+index f1f9c02..e75a00b 100644
+--- a/client/scripts.cpp
++++ b/client/scripts.cpp
+@@ -4533,6 +4533,8 @@ void arrived(const std::string& res, const std::string& path) {
+ 
+ }  // namespace
+ 
++void folderLoadscreen();
++
+ void init(const Env& env, const std::string& dataDir) {
+     g_env = env;
+     g_dataDir = dataDir;
+@@ -4569,8 +4571,13 @@ void init(const Env& env, const std::string& dataDir) {
+     wchar_t buf[1024];
+     DWORD got = GetEnvironmentVariableW(L"VIMP_CACHE_DIR", buf, sizeof buf / sizeof buf[0]);
+     g_cacheDir = got > 0 && got < sizeof buf / sizeof buf[0] ? std::filesystem::path(std::wstring(buf, got)) : std::filesystem::path();
+-    // The server's loading screen, which the launcher downloaded (cli/src/loadscreen.rs): shown now, before we are let in.
+-    got = GetEnvironmentVariableW(L"VIMP_LOADSCREEN_DIR", buf, sizeof buf / sizeof buf[0]);
++    folderLoadscreen();
++}
++
++// The server's loading screen, which the launcher downloaded (cli/src/loadscreen.rs): shown now, before we are let in.
++void folderLoadscreen() {
++    wchar_t buf[1024];
++    const DWORD got = GetEnvironmentVariableW(L"VIMP_LOADSCREEN_DIR", buf, sizeof buf / sizeof buf[0]);
+     if (g_enabled && got > 0 && got < sizeof buf / sizeof buf[0]) {
+         loadscreen::Folder f;
+         std::string why;
+@@ -4580,6 +4587,14 @@ void init(const Env& env, const std::string& dataDir) {
+     }
+ }
+ 
++void anotherServer(const std::string& address) {
++    g_env.serverAddress = address;
++    nui::mediaInit(g_dataDir + "vimp-nui-media.txt", address);
++    if (g_ls.up) loadscreenClose("another server");
++    g_ls = LoadscreenState{};
++    folderLoadscreen();
++}
++
+ void onOwnPage(const std::string& page, void (*called)(const std::string&, const std::string&)) {
+     g_ownPage = page;
+     g_ownPageCalled = called;
+diff --git a/client/scripts.h b/client/scripts.h
+index a565872..db8d507 100644
+--- a/client/scripts.h
++++ b/client/scripts.h
+@@ -233,6 +233,8 @@ struct Env {
+ };
+ 
+ void init(const Env& env, const std::string& dataDir);
++// The next server of the same game (session.h): what init() took from the first one, and its loading screen.
++void anotherServer(const std::string& address);
+ // A call from a page of VI:MP's own (not a resource's): its name and body, on the script thread.
+ void onOwnPage(const std::string& page, void (*called)(const std::string& name, const std::string& body));
+ // Whether we keep the server's files on disk (VIMP_CACHE_DIR): then we say KIND_HELLO_CACHE before HELLO_SCRIPTS,
+diff --git a/client/session.h b/client/session.h
+new file mode 100644
+index 0000000..78acc19
+--- /dev/null
++++ b/client/session.h
+@@ -0,0 +1,303 @@
++// session.h: joining a server and leaving it while the game runs (Kaliw, 2026-12-29, GPL-3.0-or-later).
++//
++// The game loads this client when the player picks a server in its Online page, in the middle of the story, with
++// VIMP_SESSION=1 and the variables `vimp play` would have given it. Then, as with a session of the game's own:
++// - in:  the game sets the story's saves aside (Host::Online), starts a new story mode, whose prologue freeroam.h ends as
++//        always, and the client goes on as in a game started on a server.
++// - out: Disconnect in the pause menu, the game's Online page, a server that refused us or went quiet. The client undoes
++//        what it holds in the game, the saves are the story's again but only to read (Host::Back), the game continues the
++//        story from the last one, and once that is loaded it may save again (Host::Story).
++// - Another server is the first of these again, without the story in between.
++// The two natives are the game's own (names by rage.tools): what its menu calls for "new game" and "continue".
++//
++// The client stays loaded and idle in the story (rest()): nothing of it runs but a look at what was asked for. What a
++// server needs anew, of all that is set once a game, is in again().
++//
++// Included by vimp.cpp inside its anonymous namespace, before scriptMain. The game's side of it are the functions
++// gta6_online_* at the end of vimp.cpp.
++#pragma once
++
++namespace session {
++
++constexpr uint64_t kNewStory = 0x0AA7656EB23C0C68ull;       // _START_NEW_STORY_MODE()
++constexpr uint64_t kContinueStory = 0x5A927AB28C7653A7ull;  // _CONTINUE_STORY_MODE()
++constexpr uint64_t kGetMaxWanted = 0x1D4867B52FB3052Eull;   // GET_MAX_WANTED_LEVEL()
++
++// What the game does with its saves; it answers 0 while it is at it, 1 when it is done, -1 when it could not.
++enum class Host : int {
++    Online = 1,  // the story's are out of reach, a server's session has its own
++    Back = 2,    // the story's are read, nothing is written over them
++    Story = 3,   // as in every other game
++    Read = 4,    // whether a save of the story was read since Back
++};
++enum State : int { kStory = 0, kEntering = 1, kOnline = 2, kLeaving = 3, kStuck = 4, kFailed = 5 };
++
++using HostFn = int (*)(int);
++std::atomic<HostFn> g_host{nullptr};
++std::atomic<int> g_state{kStory};
++std::atomic<bool> g_join{false}, g_leave{false};
++bool g_given = false;  // the game joined from the story (VIMP_SESSION=1)
++int g_maxWanted = -1;
++
++bool guardedCall(uint64_t native) {
++    __try {
++        vh::invoke<void>(native);
++        return true;
++    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
++}
++bool guardedInt(uint64_t native, int& out) {
++    __try {
++        out = vh::invoke<int>(native);
++        return true;
++    } __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
++}
++
++bool ask(Host what, uint64_t within) {
++    HostFn host = g_host.load();
++    const uint64_t t0 = nowMs();
++    while (host) {
++        const int answer = host(static_cast<int>(what));
++        if (answer) return answer > 0;
++        if (nowMs() - t0 >= within) break;
++        WAIT(50);
++    }
++    return false;
++}
++
++// What tells that the game has built the world anew: a loading screen (or our pass standing with it) and another ped.
++struct Loaded {
++    Ped before{};
++    uint64_t last = 0, since = 0;
++    bool loading = false;
++
++    void begin() {
++        *this = Loaded{};
++        before = PLAYER::PLAYER_PED_ID();
++        last = nowMs();
++    }
++    bool step(uint64_t now) {
++        const Ped me = PLAYER::PLAYER_PED_ID();
++        if (DLC::GET_IS_LOADING_SCREEN_ACTIVE() || now - last > 3000 || !me.valid()) loading = true;
++        last = now;
++        const bool other = me.valid() && (me.a != before.a || me.b != before.b);
++        if (!loading || !other || !ui::worldReady(me, true)) {
++            since = 0;
++            return false;
++        }
++        if (!since) since = now;
++        return now - since >= 1000;
++    }
++};
++
++// Calls the native and waits for the world it makes. False: it is not in this game, or nothing came of it.
++bool otherWorld(uint64_t native, const char* what, Loaded& loaded) {
++    loaded.begin();
++    if (!nativeExists(native) || !guardedCall(native)) {
++        logf("session: %s: the game's function is not there or faulted (guarded)", what);
++        return false;
++    }
++    const uint64_t t0 = nowMs();
++    while (true) {
++        WAIT(0);
++        const uint64_t now = nowMs();
++        crashwatch::beat(now);
++        if (loaded.step(now)) {
++            logf("session: %s: the world is up after %.1f s", what, (now - t0) / 1000.0);
++            return true;
++        }
++        const uint64_t within = loaded.loading ? 300000 : 45000;
++        if (now - t0 >= within) {
++            logf("session: %s: %s after %llu s", what, loaded.loading ? "the world is not up" : "the game did not begin to load",
++                 static_cast<unsigned long long>(within / 1000));
++            return false;
++        }
++    }
++}
++
++// From the story, or from another server: a world of its own. Without it the client goes on in the world there is,
++// where freeroam.h ends the story's scripts too.
++void enter() {
++    g_state = kEntering;
++    if (g_maxWanted < 0 && (!nativeExists(kGetMaxWanted) || !guardedInt(kGetMaxWanted, g_maxWanted) || g_maxWanted <= 0)) g_maxWanted = 5;
++    Loaded loaded;
++    otherWorld(kNewStory, "a new world for the server", loaded);
++    g_state = kOnline;
++}
++
++// The game's side is told first: without the saves set aside nobody joins.
++bool begins() {
++    char v[8] = {};
++    g_given = GetEnvironmentVariableA("VIMP_SESSION", v, sizeof v) > 0 && v[0] == '1';
++    if (!g_given) return true;
++    for (int i = 0; i < 100 && !g_host.load(); ++i) WAIT(50);
++    if (!ask(Host::Online, 20000)) {
++        logf("session: the game could not set the story's saves aside: not joined");
++        g_state = kFailed;
++        return false;
++    }
++    logf("session: joining %s from the running game; the story's saves are set aside", g_cfg.server.c_str());
++    enter();
++    return true;
++}
++
++// What the client holds in the game while online goes back (as when the module unloads, and what the world is set to).
++void undo() {
++    pausekeep::setBlock(false);
++    if (pausekeep::g.thread) pausekeep::guardedSet(pausekeep::kCanBePaused, TRUE);
++    pausekeep::g = pausekeep::State{};
++    gameHudRestore();
++    slowmo::restoreCinematics();
++    pedbody::g_peds.clear();
++    mouseblock::step(false, "", nowMs());
++    syscursor::sync(false, nullptr, 0, 0);
++    if (g_voiceOn) voiceStop();
++    if (population::g.roadsOff) population::guardedRoads(false);
++    if (population::g_empty.sphere >= 0) population::guardedRemovePopSphere(population::g_empty.sphere);
++    if (population::g_empty.said && nativeExists(population::kGeneratorsInArea)) population::guardedGenerators(true);
++    if (population::g.started) population::randoms(true);
++    population::g = population::State{};
++    population::g_empty = population::Empty{};
++    const int missions = freeroam::missionsBack();
++    if (!freeroam::g.wanted) PLAYER::SET_MAX_WANTED_LEVEL(g_maxWanted > 0 ? g_maxWanted : 5);
++    freeroam::g = freeroam::State{};
++    mapreveal::g = mapreveal::State{};
++    logf("session: the game has its own settings back (%d missions on the map again)", missions);
++}
++
++void closeSocket() {
++    const SOCKET s = g_sock;
++    g_sock = INVALID_SOCKET;
++    if (s != INVALID_SOCKET) closesocket(s);
++}
++
++// Leaves the server, if we are on one still. A few passes more, so that all that follows the connection sees it gone.
++void part() {
++    const uint64_t t0 = nowMs();
++    if (!g_lost.dropped) {
++        g_leftByChoice = true;
++        g_lost.dropped = true;
++        g_lost.lostSince = 0;
++        netDisconnect(t0);
++    }
++    freeroam::g.on = false;  // (the story's scripts are the game's again)
++    while (nowMs() - t0 < 1500) {
++        tick();
++        WAIT(0);
++    }
++    undo();
++    closeSocket();
++}
++
++void toStory() {
++    g_state = kLeaving;
++    logf("session: back to the story");
++    part();
++    if (!ask(Host::Back, 20000)) {
++        // The server's session goes on having its own saves: nothing of it can come into the story's.
++        logf("session: the game could not reach the story's saves: the game has to be started again");
++        g_state = kFailed;
++        return;
++    }
++    Loaded loaded;
++    bool up = otherWorld(kContinueStory, "the story from the last save", loaded);
++    // The story may save again only when it is the story that is there: a world made anew, from a save that was read.
++    bool said = false;
++    while (!up || !ask(Host::Read, 0)) {
++        if (!said) logf("session: the story is not loaded yet (%s): it is not saved over; the pause menu's Load Game does it as well",
++                        up ? "no save was read" : "the world is the same");
++        said = true;
++        g_state = kStuck;
++        if (g_join.load()) return;
++        if (up) loaded.begin();
++        up = false;
++        WAIT(100);
++        crashwatch::beat(nowMs());
++        up = loaded.step(nowMs());
++    }
++    if (!ask(Host::Story, 20000)) {
++        logf("session: the game did not take the story's saves back: it has to be started again to save");
++        g_state = kFailed;
++        return;
++    }
++    g_state = kStory;
++    logf("session: the story is back, and saves as always");
++}
++
++// What is set once a game, for the next server.
++bool again() {
++    g_cfg.server = iniString("server", g_cfg.server);
++    g_cfg.name = iniText("name", g_cfg.name.c_str());
++    g_cfg.password = iniText("password", "");
++    freeroam::g = freeroam::State{};
++    clearworld::g = clearworld::Job{};
++    clearworld::g_sweep = clearworld::Sweep{};
++    clearworld::g_lastAuto = 0;
++    g_lost = netlost::Watch{};
++    g_leftByChoice = false;
++    g_lostAt = g_lastHeard = g_lastHello = 0;
++    g_everJoined = false;
++    g_refused.clear();
++    g_connecting.clear();
++    g_session = newSession();
++    g_clock = ClockSync{};
++    g_shownClock = jitter::ClockSlew{};
++    g_sentPosN = 0;
++    g_nextPose = 0;
++    ui::g_joinScreenDone = false;
++    ui::g_joinHideAfter = 0;
++    return true;
++}
++
++// In the story after a server: nothing of the client runs until the player picks another.
++void rest() {
++    pausemenu_rows::g_onServer = false;
++    pausemenu_rows::g_idle = true;
++    while (!g_join.exchange(false)) {
++        g_leave = false;
++        crashwatch::beat(nowMs());
++        WAIT(200);
++    }
++    pausemenu_rows::g_idle = false;
++}
++
++// The next server, from the story (`from`) or from another server.
++void next(bool fromServer) {
++    while (true) {
++        g_state = kEntering;
++        again();
++        if (ask(Host::Online, 20000)) break;
++        logf("session: the game could not set the story's saves aside: not joined");
++        g_state = kFailed;
++        if (fromServer) toStory();
++        rest();
++        fromServer = false;
++    }
++    logf("session: joining %s; the story's saves are set aside", g_cfg.server.c_str());
++    enter();
++    scripts::anotherServer(g_cfg.server);
++    if (!openSocket()) {
++        g_refused = "no network (see the log)";
++    }
++}
++
++// Every pass, before the client's own.
++void step(uint64_t now) {
++    if (!g_given) return;
++    if (g_join.exchange(false)) {
++        part();
++        next(true);
++        return;
++    }
++    static uint64_t refusedAt = 0;
++    if (g_refused.empty()) refusedAt = 0;
++    else if (!refusedAt) refusedAt = now;
++    // Why is on the screen for a while.
++    const bool out = (g_lost.dropped && (g_leftByChoice || now - g_lostAt >= 6000)) || (refusedAt && now - refusedAt >= 8000);
++    if (!g_leave.exchange(false) && !out) return;
++    refusedAt = 0;
++    toStory();
++    rest();
++    next(false);
++}
++
++}  // namespace session
+diff --git a/client/vimp.cpp b/client/vimp.cpp
+index 3fbf3c0..bf2cd2e 100644
+--- a/client/vimp.cpp
++++ b/client/vimp.cpp
+@@ -11330,7 +11330,8 @@ void tickBody() {
+     // drawn over it and the game gets no keys (the player would walk off behind it).
+     if (scripts::loadscreenUp()) {
+         static uint64_t inAt = 0;
+-        if (ui::g_joinScreenDone && !inAt) inAt = now;
++        if (!ui::g_joinScreenDone) inAt = 0;  // (another server of the same game, session.h)
++        else if (!inAt) inAt = now;
+         const bool out = !g_refused.empty() || g_lost.dropped || !nui::usable();
+         const loadscreen::Close c = loadscreen::decide(scripts::loadscreenManual(), out, inAt, now);
+         if (c != loadscreen::Close::No) scripts::loadscreenClose(loadscreen::closeWhy(c));
+@@ -11459,9 +11460,15 @@ bool remove(int id) {
+ }
+ }  // namespace worldmarker
+ 
++#include "session.h"
++
+ void scriptMain() {
+     loadSettings();
+     loadTheme();
++    while (!session::begins()) {
++        session::rest();
++        session::again();
++    }
+     {
+         int choice = pads::kAll;
+         if (!pads::parse(g_cfg.pad, choice))
+@@ -11890,6 +11897,7 @@ void scriptMain() {
+     scriptRegister(g_self, spawnFiber<7>);
+     scriptRegister(g_self, mapWorker);    // the props of resources' map files (mapper.h)
+     while (true) {
++        session::step(nowMs());
+         tick();
+         WAIT(0);
+     }
+@@ -11897,6 +11905,20 @@ void scriptMain() {
+ 
+ }  // namespace
+ 
++// The game's side of session.h. From any thread; what they ask for is done on the script thread.
++extern "C" {
++// Before the first server, right after the client was loaded: who looks after the saves.
++__declspec(dllexport) void gta6_online_host(int (*host)(int)) { session::g_host = host; }
++// The next server: VIMP_SERVER and the others are set to it by now.
++__declspec(dllexport) void gta6_online_join() {
++    session::g_leave = false;
++    session::g_join = true;
++}
++__declspec(dllexport) void gta6_online_leave() { session::g_leave = true; }
++// 0 the story, 1 on the way to a server, 2 on one, 3 on the way back, 4 the story has yet to be loaded, 5 failed.
++__declspec(dllexport) int gta6_online_state() { return session::g_state; }
++}
++
+ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
+     if (reason == DLL_PROCESS_ATTACH) {
+         g_self = module;
