@@ -1,0 +1,48 @@
+diff --git a/client/ui.h b/client/ui.h
+index 75925f3..265f832 100644
+--- a/client/ui.h
++++ b/client/ui.h
+@@ -396,6 +396,17 @@ void badge(uint64_t now) {
+ }
+ 
+ // ---- player list (top right) ----------------------------------------------------------------------------
++// The game's panel with its frame rate stands in the same corner. The game says how far down it goes, in thousandths of the
++// picture's height, 0 without it (Kaliw, 2026-12-30). Another game than Kaliw's has no such function.
++float figuresBottom() {
++    using Fn = int (*)();
++    static const Fn fn = [] {
++        HMODULE game = GetModuleHandleW(L"hustler_game.dll");
++        return game ? reinterpret_cast<Fn>(GetProcAddress(game, "gta6_figures_bottom")) : nullptr;
++    }();
++    return fn ? std::clamp(static_cast<float>(fn()) / 1000.0f, 0.0f, 0.5f) : 0.0f;
++}
++
+ // rm null: a player in the server but out of our range (roster.h).
+ struct Row { uint16_t id; std::string name; float dist; const Remote* rm; };
+ 
+@@ -441,6 +452,7 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
+     if (g_rosterOn) snprintf(sum, sizeof sum, "%zu online · %zu por perto", g_roster.size(), inRange);
+     else snprintf(sum, sizeof sum, "%zu por perto", inRange);
+     snprintf(key, sizeof key, "%s", keyIniName(s.listKey).c_str());
++    kit::g_figures = figuresBottom();
+     kit::playerList(out, rows.size() - n, "JOGADORES", sum, key);
+ }
+ 
+diff --git a/client/ui_kit.h b/client/ui_kit.h
+index 0a09329..ca24e1b 100644
+--- a/client/ui_kit.h
++++ b/client/ui_kit.h
+@@ -577,9 +577,12 @@ inline void summaryStrip(float x, float y, float w, float h, float pad, const st
+     label(rest, x + w - pad, cy + u(1), u(14), P_TEXT, kMist, 1, 2);
+ }
+ 
++// So much of the window's height, from its top, the game's own figures (fps) take in the corner the list is in.
++inline float g_figures = 0;
++
+ inline void playerList(const std::vector<RowView>& rows, size_t more, const std::string& title, const std::string& summary,
+                        const std::string& keyName) {
+-    const float w = u(392), pad = u(12), rowH = u(27), x = W - u(24) - w, y = u(40), headH = u(32), subH = u(38);
++    const float w = u(392), pad = u(12), rowH = u(27), x = W - u(24) - w, y = std::max(u(40), g_figures > 0 ? g_figures * H + u(12) : 0.0f), headH = u(32), subH = u(38);
+     const float listH = std::max<size_t>(rows.size(), 1) * rowH, footH = more ? u(27) : 0, h = headH + subH + u(6) + listH + footH + u(5);
+     rect(x, y, w, h, kNight0, 0.88f);
+     header(x, y, w, headH);
