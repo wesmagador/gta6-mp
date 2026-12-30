@@ -1,0 +1,286 @@
+diff --git a/client/freeroam.h b/client/freeroam.h
+index bd38218..f3dd43e 100644
+--- a/client/freeroam.h
++++ b/client/freeroam.h
+@@ -508,7 +508,7 @@ void step(Ped me, uint64_t now) {
+         return;
+     }
+     if (!g.readySince) g.readySince = now;
+-    if (now - g.readySince < 3000) return;
++    if (now - g.readySince < (g.killed ? 500u : 3000u)) return;  // (killed before it: early())
+     if (!g.upAt) {
+         g.upAt = now;
+         if (g.notUpSaid) logf("freeroam: the world is up %llu s after our ped existed", (unsigned long long)((now - g.pedSince) / 1000));
+@@ -538,6 +538,22 @@ void step(Ped me, uint64_t now) {
+     report(me, now);
+ }
+ 
++// A session of session.h, whose picture is black until the player is placed: the prologue ends as soon as the new world
++// is up, so that nothing of it is heard either, and what follows does not wait as long.
++void early(Ped me, uint64_t now) {
++    if (!g.loaded) load();
++    if (!g.on) return;
++    if (!g.upAt) g.upAt = now;
++    scanScripts(me, now);
++}
++
++// The player is where the server wants them, or there is no such place.
++bool settled() {
++    if (!g.loaded) return false;
++    if (!g.on) return true;
++    return g.readySince && (g.placed || (g.answered && !g.serverSpawn && !g.haveLocalSpawn));
++}
++
+ // For the log of a cancelled enter (vimp.cpp enterWatch): what the story's script did around then.
+ std::string intruderText(uint64_t now) {
+     if (!g.on || g.kill.empty()) return "none to end";
+diff --git a/client/gamehud.h b/client/gamehud.h
+index 06d9a78..39cd906 100644
+--- a/client/gamehud.h
++++ b/client/gamehud.h
+@@ -5,10 +5,11 @@
+ 
+ namespace gamehud {
+ 
+-enum class Pack : uint8_t { Hud, Navigation, Notifications, Progress, Controls };
+-constexpr int kPackCount = 5;
++enum class Pack : uint8_t { Hud, Navigation, Notifications, Progress, Controls, Money };
++constexpr int kPackCount = 6;
+ constexpr const char* kPackConvar[kPackCount] = {
+     "vimp_game_hud", "vimp_game_navigation", "vimp_game_notifications", "vimp_game_progress", "vimp_game_controls",
++    "vimp_game_money",
+ };
+ 
+ constexpr uint32_t kBuild = 1794606036u;
+@@ -28,7 +29,7 @@ constexpr Setting kSettings[] = {
+     {0x318, 0, Pack::Hud},            // Player & vehicle status: player vitals
+     {0x319, 0, Pack::Hud},            // Player & vehicle status: wanted stars
+     {0x31A, 0, Pack::Hud},            // Player & vehicle status: alert indicators
+-    {0x31B, 0, Pack::Hud},            // Player & vehicle status: money
++    {0x31B, 0, Pack::Money},          // Player & vehicle status: money
+     {0x31C, 0, Pack::Hud},            // Player & vehicle status: vehicle name and state
+     {0x36C, 0, Pack::Hud},            // Combat: weapon preview
+     {0x36D, 0, Pack::Hud},            // Combat: ammo
+diff --git a/client/gamehud_test.cpp b/client/gamehud_test.cpp
+index b048cd6..4082106 100644
+--- a/client/gamehud_test.cpp
++++ b/client/gamehud_test.cpp
+@@ -45,7 +45,7 @@ int main() {
+         check(everyPack, "every pack has settings");
+         size_t sum = 0;
+         for (int p = 0; p < kPackCount; ++p) sum += countOff(static_cast<uint8_t>(1u << p));
+-        check(sum == kCount && countOff(0x1F) == kCount, "every setting is in exactly one pack");
++        check(sum == kCount && countOff((1u << kPackCount) - 1) == kCount, "every setting is in exactly one pack");
+         bool names = true;
+         for (int p = 0; p < kPackCount; ++p)
+             if (std::string(kPackConvar[p]).rfind("vimp_game_", 0) != 0) names = false;
+@@ -76,6 +76,13 @@ int main() {
+               "only the hud left off: the others come back");
+         check(h.apply(g_block, 0) && std::memcmp(copy, g_block, sizeof copy) == 0, "all on: as before");
+     }
++    {
++        playerDefaults();
++        Hold h;
++        check(h.apply(g_block, bit(Pack::Money)) && g_block[0x31B] == 0 && g_block[0x318] == 1 && countOff(bit(Pack::Money)) == 1,
++              "the money off: it alone");
++        check(h.apply(g_block, 0) && g_block[0x31B] == 1, "and back");
++    }
+     {
+         playerDefaults();
+         g_block[0x334] = 2;
+@@ -89,7 +96,7 @@ int main() {
+         Hold h;
+         uint8_t copy[kSettingsSize];
+         std::memcpy(copy, g_block, sizeof copy);
+-        check(!h.apply(g_block, 0x1F) && !h.any() && std::memcmp(copy, g_block, sizeof copy) == 0,
++        check(!h.apply(g_block, (1u << kPackCount) - 1) && !h.any() && std::memcmp(copy, g_block, sizeof copy) == 0,
+               "a value the settings never have: nothing is written");
+     }
+     std::printf(g_fail ? "gamehud_test: %d failed\n" : "gamehud_test: all passed\n", g_fail);
+diff --git a/client/session.h b/client/session.h
+index 78acc19..8ef4e51 100644
+--- a/client/session.h
++++ b/client/session.h
+@@ -39,6 +39,31 @@ std::atomic<bool> g_join{false}, g_leave{false};
+ bool g_given = false;  // the game joined from the story (VIMP_SESSION=1)
+ int g_maxWanted = -1;
+ 
++// The picture stays black from the loading screen's end until the player stands where the server has them: the new
++// story begins with its prologue ("two years ago"), which nobody who joins a server is to see. The game draws it.
++std::atomic<bool> g_covered{false};
++uint64_t g_coveredAt = 0, g_settledAt = 0;
++constexpr uint64_t kCoveredMost = 25000, kSettles = 1000;
++
++void cover(uint64_t now) {
++    if (g_covered.exchange(true)) return;
++    g_coveredAt = now;
++    g_settledAt = 0;
++}
++void uncover() { g_covered = false; }
++
++void coverStep(uint64_t now) {
++    if (!g_covered) return;
++    if (!freeroam::settled()) g_settledAt = 0;
++    else if (!g_settledAt) g_settledAt = now;
++    const bool there = g_settledAt && now - g_settledAt >= kSettles;
++    const bool out = !g_refused.empty() || g_lost.dropped;
++    if (!there && !out && now - g_coveredAt < kCoveredMost) return;
++    uncover();
++    logf("session: the world shows after %.1f s%s", (now - g_coveredAt) / 1000.0,
++         there ? "" : out ? " (the server is gone)" : ": the player was not placed by then");
++}
++
+ bool guardedCall(uint64_t native) {
+     __try {
+         vh::invoke<void>(native);
+@@ -68,7 +93,7 @@ bool ask(Host what, uint64_t within) {
+ struct Loaded {
+     Ped before{};
+     uint64_t last = 0, since = 0;
+-    bool loading = false;
++    bool loading = false, there = false;  // there: the new ped, and no loading screen over it
+ 
+     void begin() {
+         *this = Loaded{};
+@@ -77,9 +102,11 @@ struct Loaded {
+     }
+     bool step(uint64_t now) {
+         const Ped me = PLAYER::PLAYER_PED_ID();
+-        if (DLC::GET_IS_LOADING_SCREEN_ACTIVE() || now - last > 3000 || !me.valid()) loading = true;
++        const bool screen = DLC::GET_IS_LOADING_SCREEN_ACTIVE();
++        if (screen || now - last > 3000 || !me.valid()) loading = true;
+         last = now;
+         const bool other = me.valid() && (me.a != before.a || me.b != before.b);
++        there = loading && other && !screen;
+         if (!loading || !other || !ui::worldReady(me, true)) {
+             since = 0;
+             return false;
+@@ -90,7 +117,8 @@ struct Loaded {
+ };
+ 
+ // Calls the native and waits for the world it makes. False: it is not in this game, or nothing came of it.
+-bool otherWorld(uint64_t native, const char* what, Loaded& loaded) {
++// `join`: it is a server's, and nothing of its story is to be seen.
++bool otherWorld(uint64_t native, const char* what, Loaded& loaded, bool join = false) {
+     loaded.begin();
+     if (!nativeExists(native) || !guardedCall(native)) {
+         logf("session: %s: the game's function is not there or faulted (guarded)", what);
+@@ -101,7 +129,10 @@ bool otherWorld(uint64_t native, const char* what, Loaded& loaded) {
+         WAIT(0);
+         const uint64_t now = nowMs();
+         crashwatch::beat(now);
+-        if (loaded.step(now)) {
++        const bool up = loaded.step(now);
++        if (join && loaded.there) cover(now);
++        if (join && loaded.since && now - loaded.since >= 300) freeroam::early(PLAYER::PLAYER_PED_ID(), now);
++        if (up) {
+             logf("session: %s: the world is up after %.1f s", what, (now - t0) / 1000.0);
+             return true;
+         }
+@@ -120,7 +151,7 @@ void enter() {
+     g_state = kEntering;
+     if (g_maxWanted < 0 && (!nativeExists(kGetMaxWanted) || !guardedInt(kGetMaxWanted, g_maxWanted) || g_maxWanted <= 0)) g_maxWanted = 5;
+     Loaded loaded;
+-    otherWorld(kNewStory, "a new world for the server", loaded);
++    otherWorld(kNewStory, "a new world for the server", loaded, true);
+     g_state = kOnline;
+ }
+ 
+@@ -172,6 +203,7 @@ void closeSocket() {
+ 
+ // Leaves the server, if we are on one still. A few passes more, so that all that follows the connection sees it gone.
+ void part() {
++    uncover();
+     const uint64_t t0 = nowMs();
+     if (!g_lost.dropped) {
+         g_leftByChoice = true;
+@@ -250,6 +282,7 @@ bool again() {
+ 
+ // In the story after a server: nothing of the client runs until the player picks another.
+ void rest() {
++    uncover();
+     pausemenu_rows::g_onServer = false;
+     pausemenu_rows::g_idle = true;
+     while (!g_join.exchange(false)) {
+@@ -283,6 +316,7 @@ void next(bool fromServer) {
+ // Every pass, before the client's own.
+ void step(uint64_t now) {
+     if (!g_given) return;
++    coverStep(now);
+     if (g_join.exchange(false)) {
+         part();
+         next(true);
+diff --git a/client/vimp.cpp b/client/vimp.cpp
+index 6bcbfaa..b6ce0eb 100644
+--- a/client/vimp.cpp
++++ b/client/vimp.cpp
+@@ -1951,8 +1951,13 @@ serverui::Off g_srvUi;
+ uint8_t g_gamePacksOff = 0;
+ void applyServerUi() {
+     uint8_t packs = 0;
+-    for (int p = 0; p < gamehud::kPackCount; ++p)
+-        if (serverui::says(scripts::serverConvar(gamehud::kPackConvar[p])) == 0) packs |= static_cast<uint8_t>(1u << p);
++    for (int p = 0; p < gamehud::kPackCount; ++p) {
++        const int says = serverui::says(scripts::serverConvar(gamehud::kPackConvar[p]));
++        // The game counts the story's money, which nobody has on a server: gone unless the server wants it
++        // (setr vimp_game_money on), so that only the server's own stands there.
++        const bool off = p == static_cast<int>(gamehud::Pack::Money) ? g_myId >= 0 && says != 1 : says == 0;
++        if (off) packs |= static_cast<uint8_t>(1u << p);
++    }
+     g_gamePacksOff = packs;
+     serverui::Off o = serverui::read([](const char* name) { return scripts::serverConvar(name); });
+     if (o == g_srvUi) return;
+@@ -11797,6 +11802,8 @@ void scriptMain() {
+         };
+         // Convars the client sets for its resources (vimp_client_*): what it already does itself.
+         env.clientConvar = [](const std::string& name) -> std::string {
++            if (name == "vimp_client_hud_money")  // the game's money is hidden: its place is free
++                return (g_gameHudShown & gamehud::bit(gamehud::Pack::Money)) ? "1" : "0";
+             return ui::hudConvar(name);  // where and when the server's own HUD shows
+         };
+         env.keysTaken = []() { return ui::g_typing || ui::g_chatClosingKey != 0 || ui::g_menuOpen || ui::g_consoleOpen; };
+@@ -11916,6 +11923,8 @@ __declspec(dllexport) void gta6_online_join() {
+ __declspec(dllexport) void gta6_online_leave() { session::g_leave = true; }
+ // 0 the story, 1 on the way to a server, 2 on one, 3 on the way back, 4 the story has yet to be loaded, 5 failed.
+ __declspec(dllexport) int gta6_online_state() { return session::g_state; }
++// 1: the game keeps the picture black: the new world is there, and the player not yet where the server has them.
++__declspec(dllexport) int gta6_online_covered() { return session::g_covered ? 1 : 0; }
+ }
+ 
+ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID reserved) {
+diff --git a/docs/RESOURCES.md b/docs/RESOURCES.md
+index da4db0d..0682a5e 100644
+--- a/docs/RESOURCES.md
++++ b/docs/RESOURCES.md
+@@ -449,11 +449,12 @@ own (a resource's page) can turn the game's off for its players, in five packs,
+ 
+ | Convar | What `off` hides |
+ |---|---|
+-| `vimp_game_hud` | Player vitals, wanted stars, alert indicators, money, vehicle name and state, weapon preview, ammo, threat indicators, damage zone highlights |
++| `vimp_game_hud` | Player vitals, wanted stars, alert indicators, vehicle name and state, weapon preview, ammo, threat indicators, damage zone highlights |
+ | `vimp_game_navigation` | Minimap, compass, GPS direction indicators, in-world markers, door and interaction indicators |
+ | `vimp_game_notifications` | Area discovery, area and street names, news feed, criminal profile, relationship, help messages, tips and reminders, objective, mission updates, phone notifications |
+ | `vimp_game_progress` | Progression notifications, and the activities' mini scoreboard, center messages, timer and stats |
+ | `vimp_game_controls` | On-screen controls: in-game controls, mini-game interface, bottom-right interactions, persistent controls |
++| `vimp_game_money` | Money. Hidden unless the server sets it to `on` |
+ 
+ ```
+ setr vimp_game_hud off
+diff --git a/docs/SERVER-API.md b/docs/SERVER-API.md
+index 6f0365d..f6005f1 100644
+--- a/docs/SERVER-API.md
++++ b/docs/SERVER-API.md
+@@ -635,11 +635,12 @@ Servers building their own UI or combat systems can turn off VI:MP's built-in el
+ | `vimp_ui_chat` | `setr` | `on` | `on` \| `off` | Built-in chat box. |
+ | `vimp_ui_badge` | `setr` | `on` | `on` \| `off` | Built-in connection badge. |
+ | `vimp_ui_drops` | `setr` | `on` | `on` \| `off` | Built-in ground weapon drop labels. |
+-| `vimp_game_hud` | `setr` | `on` | `on` \| `off` | `off`: GTA's own player vitals, wanted stars, alerts, money, vehicle, weapon, ammo, threat and damage displays are hidden. The player's Interface settings read Off on this server and come back when they leave. Game build 1.0.2.1 only. |
++| `vimp_game_hud` | `setr` | `on` | `on` \| `off` | `off`: GTA's own player vitals, wanted stars, alerts, vehicle, weapon, ammo, threat and damage displays are hidden. The player's Interface settings read Off on this server and come back when they leave. Game build 1.0.2.1 only. |
+ | `vimp_game_navigation` | `setr` | `on` | `on` \| `off` | `off`: GTA's minimap, compass, GPS directions, in-world markers, door and interaction indicators are hidden (same way). |
+ | `vimp_game_notifications` | `setr` | `on` | `on` \| `off` | `off`: GTA's HUD notifications are hidden: area and street names, news feed, criminal profile, relationship, help, tips, objective, missions, phone (same way). |
+ | `vimp_game_progress` | `setr` | `on` | `on` \| `off` | `off`: GTA's progression notifications and the activities' scoreboard, center messages and timer are hidden (same way). |
+ | `vimp_game_controls` | `setr` | `on` | `on` \| `off` | `off`: GTA's on-screen control prompts are hidden: in-game, mini-game, bottom-right and persistent (same way). |
++| `vimp_game_money` | `setr` | `off` | `on` \| `off` | GTA's own money display counts the story's money and is hidden on a server. `on` leaves it as the player has it (same way). `vimp_client_hud_money` tells a client script `1` while it is hidden. |
+ | `vimp_personal` | `setr` | `1` | `1` \| `0` | Allow or disallow players' personal HUD pages (`resources.vimp.app`). |
+ | `vimp_nui_devtools` | `setr` | `on` | `on` \| `off` | `off`: the F8 console's `nui_devtools` opens DevTools on the server's pages only for a player its access lists allow `vimp.nui_devtools` (`add_ace group.admin vimp.nui_devtools allow`), and the page window starts without `VIMP_NUI_DEVTOOLS` and `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` (one already running from an earlier server keeps them until the game restarts). A player's game can always be changed: this stops casual copying of the pages. |
+ 
