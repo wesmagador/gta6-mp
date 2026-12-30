@@ -40,6 +40,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'the patch for joining without a restart does not apply' }
           git -C vimp apply --whitespace=nowarn ../hud-kaliw/0004-lista-abaixo-dos-numeros.patch
           if ($LASTEXITCODE) { throw 'the patch of the place of the list does not apply' }
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0005-visual-do-hud-e-cantos.patch
+          if ($LASTEXITCODE) { throw 'the patch of the look and the corners does not apply' }
       - name: Fetch libopus and V8
         working-directory: vimp
         run: |

@@ -6,6 +6,7 @@ Patches sobre o cliente oficial do [VI:MP](https://github.com/VI-MP/VI-MP) 0.3.9
 - `0002-parte-do-jogo.patch`: o cliente vira `gta6-online.dll`, uma parte do [jogo compilado](https://github.com/wesmagador/gta6-kaliw), e nao um mod. O jogo diz onde ficam o `vimp.ini` e os registros (`GTA6_ONLINE_DIR`) e qual e a pasta de mods (`GTA6_MODS_DIR`), que continua sendo informada aos servidores que a pedem.
 - `0003-entrar-sem-reiniciar.patch`: entrar e sair de um servidor com o jogo aberto (`client/session.h`). O jogo carrega o cliente quando o jogador escolhe um servidor, separa os saves da historia, comeca um mundo novo e, na saida, continua a historia do ultimo salvamento. Usa as funcoes do proprio jogo para isso, com os nomes publicados por [rage.tools](https://github.com/ragetools/vi-natives).
 - `0004-lista-abaixo-dos-numeros.patch`: a lista de jogadores (F3) fica abaixo do painel de FPS do jogo quando os dois estao no canto superior direito. O jogo informa ate onde o painel vai (`gta6_figures_bottom`).
+- `0005-visual-do-hud-e-cantos.patch`: painel do servidor, lista de jogadores, nomes e avisos no visual do HUD do jogo (fonte Outfit). O painel e a lista aparecem quando o jogador pede o HUD do jogo (`gta6_hud_asked`, controle ou teclado) e somem depois de 8 segundos; F3 mantem a lista na tela. Cada um fica no canto escolhido no jogo (`gta6_online_hud`), um depois do outro e depois do painel de FPS (`gta6_figures_place`, `gta6_figures_extent`). Os scripts do servidor leem `vimp_client_hud_up`, `vimp_client_hud_corner` e `vimp_client_hud_area` com `GetConvar`. Sem paginas, o menu de pausa nao ganha a entrada VI:MP.
 
 ## Compilar
 
@@ -16,4 +17,4 @@ O workflow `hud-kaliw` baixa o codigo oficial, aplica os patches, compila e guar
 - Este cliente nao e o oficial e se identifica com o proprio hash. Um servidor que so aceite arquivos oficiais pode recusar a entrada.
 - Ele vale para o VI:MP 0.3.9. Depois de uma atualizacao do VI:MP, precisa ser compilado de novo.
 
-A fonte Archivo usa a licenca SIL Open Font License 1.1, incluida no patch.
+As fontes Archivo e Outfit usam a licenca SIL Open Font License 1.1, incluida nos patches.
