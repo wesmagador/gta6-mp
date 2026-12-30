@@ -3200,8 +3200,20 @@ index c7c2cd8..cb3eb43 100644
          std::lock_guard<std::mutex> hold(g_lock);
          int next = g_which ^ 1;
          std::string error;
+diff --git a/client/settings.h b/client/settings.h
+index d85b4e0..e659e17 100644
+--- a/client/settings.h
++++ b/client/settings.h
+@@ -229,7 +229,6 @@ Opt keyOpt(const char* key, const char* label, const char* hint, int* vk, std::v
+ // The game's keys, on the settings page. console_key and big_map_key are read when the game starts.
+ void keyRows(std::vector<Opt>& o) {
+     o.push_back(keyOpt("chat_key", "Open the chat", "Enter, or a letter if you prefer.", &ui::g_chatKey, {"Enter", "T", "Y", "U"}));
+-    o.push_back(keyOpt("players_key", "Player list", "Shows and hides the list of players.", &ui::s.listKey, {"F3", "F1", "F12", "P"}));
+     o.push_back(keyOpt("voice_key", "Push to talk", "Held to talk, when Talk is push to talk.", &g_cfg.voiceKey, {"N", "CAPSLOCK", "LALT", "B", "Z"}));
+     o.push_back(keyOpt("menu_key", "This menu", "Opens and closes these settings.", &g_menuKey, {"F2", "F1", "F12"}));
+     o.push_back(keyOpt("debug_key", "Debug panel", "Shows and hides the debug panel, when it is on.", &g_cfg.debugKey, {"F11", "F12", "F1"}));
 diff --git a/client/ui.h b/client/ui.h
-index 265f832..b067230 100644
+index 265f832..fc262db 100644
 --- a/client/ui.h
 +++ b/client/ui.h
 @@ -3,9 +3,8 @@
@@ -3212,31 +3224,43 @@ index 265f832..b067230 100644
 -//   answer), the server, our name and the ping.
 -// - The player list, top right (players_key, F3 by default, shows and hides it), with ourselves first, then every
 +// - The panel about the server: its name, the ping and our name, or what is wrong with the link.
-+// - The player list (players_key, F3 by default, keeps it on the screen), with ourselves first, then every
++// - The player list (with the game's hidden HUD, as the server's panel), with ourselves first, then every
  //   player in the server (roster.h): the ones in our range nearest first, with their distance, then the far ones.
  // - Notices, top left, when the link drops or comes back (and for /car, drops, settings). Until 2026-12-12 also when
  //   a player came into our range ("is near") or went out of it ("left"): a player 300 m away "left" while still in
-@@ -25,8 +24,8 @@ struct UiSettings {
-     int listKey = VK_F3;         // players_key=F3
+@@ -22,11 +21,10 @@ namespace ui {
+ 
+ // ---- settings (read once, from vimp.ini or VIMP_*) --------------------------------------------------
+ struct UiSettings {
+-    int listKey = VK_F3;         // players_key=F3
      float tagRange = 150.0f;     // tag_range: no tag past this many metres
      float scale = 1.0f;          // ui_scale: everything bigger or smaller
 -    bool badge = true;           // hud_badge: the server's panel, bottom left
 -    bool players = true;         // hud_players: the player list, top right (0: its key shows nothing)
 +    bool badge = true;           // hud_badge: the server's panel
-+    bool players = true;         // hud_players: the player list (0: its key shows nothing)
++    bool players = true;         // hud_players: the player list
  } s;
  
  void load() {
-@@ -56,7 +55,7 @@ void lookAtWindow(uint64_t now) {
+@@ -35,8 +33,7 @@ void load() {
+     if (s.scale < 0.5f || s.scale > 3.0f) s.scale = 1.0f;
+     s.badge = iniString("hud_badge", "1") != "0";
+     s.players = iniString("hud_players", "1") != "0";
+-    if (int vk = keyByName(iniString("players_key", "F3"))) s.listKey = vk;
+-    logf("ui: list key %s, tag range %.0f m, scale %.2f", keyIniName(s.listKey).c_str(), s.tagRange, s.scale);
++    logf("ui: tag range %.0f m, scale %.2f", s.tagRange, s.scale);
+ }
+ 
+ // ---- the game window and text width ---------------------------------------------------------------
+@@ -56,7 +53,6 @@ void lookAtWindow(uint64_t now) {
  }
  
  // ---- state ------------------------------------------------------------------------------------------
 -bool g_listShown = true;
-+bool g_listShown = false;  // players_key keeps the list on the screen; else it comes with the game's HUD
  int g_maxHealth = 100;  // the largest health seen (ours or anyone's): the full bar
  // Every player in the server, us too (KIND_PLAYERS, roster.h). g_rosterOn false: no list from this server yet (an
  // older one never sends it), so the player list has the players in range only, as before.
-@@ -333,16 +332,26 @@ void drawJoinScreen(Ped me, bool meValid, uint64_t now) {
+@@ -333,16 +329,26 @@ void drawJoinScreen(Ped me, bool meValid, uint64_t now) {
      kit::joinScreen(j);
  }
  
@@ -3265,7 +3289,7 @@ index 265f832..b067230 100644
          if (down) g_mapUntil = now + static_cast<uint64_t>(g_cfg.mapShowMs);
          if (down && !g_mapKeyDown) logf("hud: the minimap key, the badge and the chat go up for %d ms", g_cfg.mapShowMs);
          g_mapKeyDown = down;
-@@ -370,8 +379,50 @@ void liftOverMap(uint64_t now) {
+@@ -370,8 +376,50 @@ void liftOverMap(uint64_t now) {
      y = std::fabs(goal - y) <= step ? goal : y + (goal > y ? step : -step);
  }
  
@@ -3317,7 +3341,7 @@ index 265f832..b067230 100644
      int link = g_lost.dropped ? 4 : !g_refused.empty() ? 3 : (g_myId < 0 ? 0 : (g_lastPong && now - g_lastPong > 6000 ? 2 : 1));
      if (link != g_link) {
          if (link == 1 && g_link != 1) notice("", "Conectado a " + g_cfg.server, kit::kOk);
-@@ -392,32 +443,23 @@ void badge(uint64_t now) {
+@@ -392,32 +440,23 @@ void badge(uint64_t now) {
      v.name = g_cfg.name;
      v.reason = link == 3 ? g_refused : (link == 0 ? g_connecting : std::string());
      v.ping = g_clock.rttMs;
@@ -3344,7 +3368,7 @@ index 265f832..b067230 100644
  
  void playerList(const std::vector<Row>& rows, bool meValid) {
 -    if (!s.players || !g_listShown || g_srvUi.part[serverui::kPlayers]) return;  // the server's playerlist resource (serverui.h)
-+    const float a = g_listShown ? 1.0f : g_hudA;
++    const float a = g_hudA;
 +    if (a <= 0 || !s.players || g_srvUi.part[serverui::kPlayers]) return;  // the server's playerlist resource (serverui.h)
      std::vector<kit::RowView> out;
      if (meValid && g_myId >= 0) {
@@ -3356,7 +3380,7 @@ index 265f832..b067230 100644
          me.me = true;
          me.talking = g_voiceOn && g_voice.selfTalking(g_now);
          if (g_sentHealth != INT32_MIN) {
-@@ -426,7 +468,10 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
+@@ -426,7 +465,10 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
          }
          out.push_back(me);
      }
@@ -3368,17 +3392,22 @@ index 265f832..b067230 100644
      for (const Row& row : rows) inRange += row.rm != nullptr;
      for (size_t i = 0; i < n; ++i) {
          kit::RowView r;
-@@ -452,8 +497,7 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
+@@ -448,12 +490,10 @@ void playerList(const std::vector<Row>& rows, bool meValid) {
+         r.dist = rows[i].dist;
+         out.push_back(r);
+     }
+-    char sum[48], key[16];
++    char sum[48];
      if (g_rosterOn) snprintf(sum, sizeof sum, "%zu online · %zu por perto", g_roster.size(), inRange);
      else snprintf(sum, sizeof sum, "%zu por perto", inRange);
-     snprintf(key, sizeof key, "%s", keyIniName(s.listKey).c_str());
+-    snprintf(key, sizeof key, "%s", keyIniName(s.listKey).c_str());
 -    kit::g_figures = figuresBottom();
 -    kit::playerList(out, rows.size() - n, "JOGADORES", sum, key);
-+    kit::playerList(out, rows.size() - n, sum, key, corner, a);
++    kit::playerList(out, rows.size() - n, sum, corner, a);
  }
  
  // ---- text chat ------------------------------------------------------------------------------------------
-@@ -853,8 +897,7 @@ void onChat(const std::vector<uint8_t>& b) {
+@@ -853,8 +893,7 @@ void onChat(const std::vector<uint8_t>& b) {
  // Draws the tags, the list and the badge; returns how many players are near (shown as peds).
  // pause_hide_hud: the game's pause menu (Escape) is up (pausekeep.h): our interface goes with the game's, as in GTA
  // Online, but for the connection-lost box and the join screen (12-13: the chat, the list and the badge stayed over
@@ -3388,7 +3417,15 @@ index 265f832..b067230 100644
  
  void prepareFrame(uint64_t now) {
      static bool loaded = false;
-@@ -911,8 +954,12 @@ int draw(Ped me, bool meValid, uint64_t now) {
+@@ -866,7 +905,6 @@ void prepareFrame(uint64_t now) {
+ }
+ 
+ int draw(Ped me, bool meValid, uint64_t now) {
+-    if ((GetAsyncKeyState(s.listKey) & 1) && !g_menuOpen) g_listShown = !g_listShown;
+     if (g_sentHealth != INT32_MIN) g_maxHealth = std::max<int>(g_maxHealth, static_cast<int16_t>(g_sentHealth & 0xFFFF));
+ 
+     Vector3 mePos = meValid ? ENTITY::GET_ENTITY_COORDS(me, FALSE) : vec(0, 0, 0);
+@@ -911,8 +949,12 @@ int draw(Ped me, bool meValid, uint64_t now) {
              for (auto& [d2, id] : order) tag(id, g_remotes[id], mePos, cam, now);
      }
  
@@ -3402,7 +3439,7 @@ index 265f832..b067230 100644
          kit::notices();
      }
      if (g_typing) {
-@@ -949,10 +996,7 @@ int draw(Ped me, bool meValid, uint64_t now) {
+@@ -949,10 +991,7 @@ int draw(Ped me, bool meValid, uint64_t now) {
          lv.frac = g_lost.frac(now, count);
          kit::lostBox(lv);
      }
@@ -3433,7 +3470,7 @@ index a853437..2787d33 100644
 +107 RCDATA "../assets/fonts/Outfit-SemiBold.ttf"
 +108 RCDATA "../assets/fonts/Outfit-Regular.ttf"
 diff --git a/client/ui_kit.h b/client/ui_kit.h
-index ca24e1b..9645ecc 100644
+index ca24e1b..6f7d0f6 100644
 --- a/client/ui_kit.h
 +++ b/client/ui_kit.h
 @@ -34,11 +34,11 @@ namespace kit {
@@ -3659,7 +3696,7 @@ index ca24e1b..9645ecc 100644
          yy += barH;
      }
      float cy = yy + subH / 2;
-@@ -559,66 +630,58 @@ struct RowView {
+@@ -559,66 +630,57 @@ struct RowView {
      bool away = false;           // in the server, out of range: the name fainter
  };
  
@@ -3677,7 +3714,7 @@ index ca24e1b..9645ecc 100644
 +}
 +
 +// `summary`: "50 online · 5 por perto", its number large.
-+inline void playerList(const std::vector<RowView>& rows, size_t more, const std::string& summary, const std::string& keyName, int corner, float a = 1.0f) {
++inline void playerList(const std::vector<RowView>& rows, size_t more, const std::string& summary, int corner, float a = 1.0f) {
 +    const float w = u(kPanelW), pad = u(12), rowH = u(kListRow), headH = u(kListHead);
 +    const size_t lines = std::max<size_t>(rows.size(), 1) + (more ? 1 : 0);
 +    const float h = headH + u(kListEnd) + lines * rowH + u(kListEnd);
@@ -3718,8 +3755,7 @@ index ca24e1b..9645ecc 100644
 +    float tx = x + pad + u(42);
 +    if (digits) tx += label(first.substr(0, digits), tx, mid, u(25), P_HEAD, kSand, a) + u(6);
 +    if (digits < first.size()) label(first.substr(first.find_first_not_of(' ', digits)), tx, mid + u(4), u(13), P_SEMI, kMist, a);
-+    label(keyName, end, rest.empty() ? mid : mid - u(8), u(12), P_BOLD, kSand, a, 2);
-+    if (!rest.empty()) label(rest, end, mid + u(8), u(12), P_SEMI, kMist, a, 2);
++    if (!rest.empty()) label(rest, end, mid + u(4), u(12), P_SEMI, kMist, a, 2);
 +    rect(x + pad, y + headH, w - 2 * pad, 1, kLine, a);
 +
 +    float ry = y + headH + u(kListEnd);
@@ -3764,7 +3800,7 @@ index ca24e1b..9645ecc 100644
  }
  
  // A text cut into lines no wider than `max` (at its newlines, else between words, else anywhere), at most
-@@ -765,7 +828,7 @@ inline void joinScreen(const JoinScreenView& v) {
+@@ -765,7 +827,7 @@ inline void joinScreen(const JoinScreenView& v) {
      }
  }
  
@@ -3773,7 +3809,7 @@ index ca24e1b..9645ecc 100644
  struct BadgeView {
      int link = 1;                // 0 joining, 1 connected, 2 no answer, 3 refused, 4 left (the server stopped answering),
                                   // 5 offline (lobby.h: no server picked; `reason` is the key that opens the list)
-@@ -775,67 +838,37 @@ struct BadgeView {
+@@ -775,67 +837,37 @@ struct BadgeView {
      bool verWarn = false;        // the server runs another version
  };
  
@@ -3867,7 +3903,7 @@ index ca24e1b..9645ecc 100644
  }
  
  // The connection-lost box, centred in the upper third (netlost.h): the server stopped answering, and we leave in
-@@ -856,15 +889,14 @@ inline void lostBox(const LostView& v) {
+@@ -856,15 +888,14 @@ inline void lostBox(const LostView& v) {
      const float pad = u(20), headH = u(38), size = u(17);
      const float w = std::round(std::max(labelWidth(line, size, P_TEXT) + 2 * pad, u(420))), h = headH + (v.dropped ? u(54) : u(76));
      const float x = std::round((W - w) / 2), y = std::round(H * 0.22f);
@@ -3889,7 +3925,7 @@ index ca24e1b..9645ecc 100644
  struct Notice { std::string strong, rest; uint32_t colour; uint64_t born; };
  inline std::deque<Notice> g_notices;
  constexpr uint64_t kNoticeMs = 5000, kNoticeFade = 400;
-@@ -876,18 +908,18 @@ inline void notify(const std::string& strong, const std::string& rest, uint32_t
+@@ -876,18 +907,18 @@ inline void notify(const std::string& strong, const std::string& rest, uint32_t
  
  inline void notices() {
      while (!g_notices.empty() && g_now - g_notices.front().born > kNoticeMs) g_notices.pop_front();
@@ -3916,7 +3952,7 @@ index ca24e1b..9645ecc 100644
          y += h + u(6);
      }
  }
-@@ -1070,7 +1102,7 @@ inline size_t g_entryFrom = 0;  // the first byte of the entry line shown (a lon
+@@ -1070,7 +1101,7 @@ inline size_t g_entryFrom = 0;  // the first byte of the entry line shown (a lon
  
  inline void chatBox(const ChatView& v) {
      const float x = u(24), w = u(v.width), size = u(21), body = std::round(size * 0.86f), rowH = u(27);
@@ -3926,7 +3962,7 @@ index ca24e1b..9645ecc 100644
      if (v.typing) {
          // ---- the entry bar ----
 diff --git a/client/ui_preview.cpp b/client/ui_preview.cpp
-index 1331473..03b9df3 100644
+index 1331473..34225e6 100644
 --- a/client/ui_preview.cpp
 +++ b/client/ui_preview.cpp
 @@ -103,6 +103,8 @@ int wmain(int argc, wchar_t** argv) {
@@ -3943,7 +3979,7 @@ index 1331473..03b9df3 100644
                  // In the server, out of range (roster.h): no distance, health or state.
                  {"Nico", "longe", kMist2, false, false, -1, -1, false, true}, {"Vale", "longe", kMist2, false, false, -1, -1, false, true}};
 -            playerList(rows, 42, "JOGADORES", "50 online · 5 por perto", "F3");
-+            playerList(rows, 42, "50 online · 5 por perto", "F3", TOP_RIGHT);
++            playerList(rows, 42, "50 online · 5 por perto", TOP_RIGHT);
              if (pass == 0) {
                  g_notices.clear(); g_chat.clear();
                  notify("", "Conexão instável · 212 ms", kWarn);
@@ -3964,7 +4000,7 @@ index 1331473..03b9df3 100644
              // The settings menu (settings.h) over the badge and the list.
 -            playerList({{"Alex", "você", kSun, false, true, 1.0f, -1}}, 0, "JOGADORES", "0 por perto", "F3");
 -            badge({1, "Leonida Roleplay", "Alex", "", 38});
-+            playerList({{"Alex", "você", kSun, false, true, 1.0f, -1}}, 0, "0 por perto", "F3", TOP_RIGHT);
++            playerList({{"Alex", "você", kSun, false, true, 1.0f, -1}}, 0, "0 por perto", TOP_RIGHT);
 +            badge({1, "Leonida Roleplay", "Alex", "", 38}, TOP_LEFT);
              MenuView v;
              v.keyName = "F2";
@@ -3975,7 +4011,7 @@ index 1331473..03b9df3 100644
              rows[1].talking = rows[2].talking = scene == 5;
 -            playerList(rows, 0, "JOGADORES", "2 por perto", "F3");
 -            badge({1, "Leonida Roleplay", "Alex", "", 38});
-+            playerList(rows, 0, "2 por perto", "F3", TOP_RIGHT);
++            playerList(rows, 0, "2 por perto", TOP_RIGHT);
 +            badge({1, "Leonida Roleplay", "Alex", "", 38}, TOP_LEFT);
              VoiceView v;
              v.talking = true;
@@ -4048,7 +4084,7 @@ index 1331473..03b9df3 100644
          } else {
 -            playerList({}, 0, "JOGADORES", "0 por perto", "F3");
 -            badge({scene == 1 ? 0 : (scene == 2 ? 2 : 3), "190.12.44.7:7788", "Alex", "server full", 0});
-+            playerList({}, 0, "0 por perto", "F3", TOP_RIGHT);
++            playerList({}, 0, "0 por perto", TOP_RIGHT);
 +            badge({scene == 1 ? 0 : (scene == 2 ? 2 : 3), "190.12.44.7:7788", "Alex", "server full", 0}, TOP_LEFT);
          }
      }
