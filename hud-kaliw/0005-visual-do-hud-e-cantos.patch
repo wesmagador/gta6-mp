@@ -3433,7 +3433,7 @@ index a853437..2787d33 100644
 +107 RCDATA "../assets/fonts/Outfit-SemiBold.ttf"
 +108 RCDATA "../assets/fonts/Outfit-Regular.ttf"
 diff --git a/client/ui_kit.h b/client/ui_kit.h
-index ca24e1b..d32441f 100644
+index ca24e1b..9645ecc 100644
 --- a/client/ui_kit.h
 +++ b/client/ui_kit.h
 @@ -34,11 +34,11 @@ namespace kit {
@@ -3462,6 +3462,15 @@ index ca24e1b..d32441f 100644
  enum Font { SEMI, BOLD, XBOLD, BLACK_IT, P_HEAD, P_BOLD, P_SEMI, P_TEXT, kFonts };
  
  // ---- the frame --------------------------------------------------------------------------------------
+@@ -271,7 +271,7 @@ inline const Tex* textTex(const std::string& s, Font f, int px, int track, uint3
+     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+     g.SetPixelOffsetMode(Gdiplus::PixelOffsetModeHalf);
+     Gdiplus::StringFormat fmt(Gdiplus::StringFormat::GenericTypographic());
+-    Gdiplus::GraphicsPath path;
++    Gdiplus::GraphicsPath path(Gdiplus::FillModeWinding);  // Outfit's letters are made of strokes that overlap
+     auto em = static_cast<Gdiplus::REAL>(px);
+     if (!track) {
+         path.AddString(w.c_str(), static_cast<INT>(w.size()), g_family[f], g_style[f], em,
 @@ -319,7 +319,7 @@ inline float text(const std::string& s, float x, float y, float size, Font f, ui
      return adv;
  }
@@ -3917,7 +3926,7 @@ index ca24e1b..d32441f 100644
      if (v.typing) {
          // ---- the entry bar ----
 diff --git a/client/ui_preview.cpp b/client/ui_preview.cpp
-index 1331473..cf60ab9 100644
+index 1331473..03b9df3 100644
 --- a/client/ui_preview.cpp
 +++ b/client/ui_preview.cpp
 @@ -103,6 +103,8 @@ int wmain(int argc, wchar_t** argv) {
@@ -3938,12 +3947,19 @@ index 1331473..cf60ab9 100644
              if (pass == 0) {
                  g_notices.clear(); g_chat.clear();
                  notify("", "Conexão instável · 212 ms", kWarn);
-@@ -133,11 +135,11 @@ int wmain(int argc, wchar_t** argv) {
+@@ -127,17 +129,17 @@ int wmain(int argc, wchar_t** argv) {
+                 chatLine("Mateo", "coming, can someone pick me up", kSunset);
+                 chatLine("Tomas R.", "on my way, I am in Ocean Beach", kFlamingo);
+             }
+-            notices();
+             ChatView cv;
+             cv.typing = true;
              cv.entry = "give me 2 min";
              cv.cur = cv.selLo = cv.selHi = cv.entry.size();
              chatBox(cv);
 -            badge({1, "Leonida Roleplay", "Alex", "", 38});
 +            badge({1, "Leonida Roleplay", "Alex", "", 38}, TOP_LEFT);
++            notices();
          } else if (scene == 4) {
              // The settings menu (settings.h) over the badge and the list.
 -            playerList({{"Alex", "você", kSun, false, true, 1.0f, -1}}, 0, "JOGADORES", "0 por perto", "F3");
