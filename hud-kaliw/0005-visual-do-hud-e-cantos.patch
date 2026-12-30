@@ -3167,6 +3167,27 @@ X#U5WC!T+}w?@Y?yx$p7MRsQ}3(~#Lb
 literal 0
 HcmV?d00001
 
+diff --git a/client/lobby.h b/client/lobby.h
+index 86d04d2..37fe53c 100644
+--- a/client/lobby.h
++++ b/client/lobby.h
+@@ -333,13 +333,14 @@ void step(bool worldUp, uint64_t now) {
+ // Offline, the badge says so: no join screen, no "Connecting".
+ void draw(bool paused) {
+     if (paused) return;
+-    kit::notices();
++    kit::clearCorners(0);
+     kit::BadgeView v;
+     v.link = 5;
+     v.name = g_cfg.name;
+     v.ver = std::string("v") + VIMP_VERSION_STR;
+     v.reason = iniString("menu_key", "F2");  // the key that opens the list
+-    if (ui::s.badge) kit::badge(v);
++    if (ui::s.badge) kit::badge(v, ui::cornerOf(1));
++    kit::notices();
+ }
+ 
+ }  // namespace lobby
 diff --git a/client/pausemenu.cpp b/client/pausemenu.cpp
 index c7c2cd8..cb3eb43 100644
 --- a/client/pausemenu.cpp
@@ -3412,7 +3433,7 @@ index a853437..2787d33 100644
 +107 RCDATA "../assets/fonts/Outfit-SemiBold.ttf"
 +108 RCDATA "../assets/fonts/Outfit-Regular.ttf"
 diff --git a/client/ui_kit.h b/client/ui_kit.h
-index ca24e1b..e43dc6d 100644
+index ca24e1b..d32441f 100644
 --- a/client/ui_kit.h
 +++ b/client/ui_kit.h
 @@ -34,11 +34,11 @@ namespace kit {
@@ -3760,7 +3781,7 @@ index ca24e1b..e43dc6d 100644
 -    float pulse = v.link == 1 || v.link == 5 ? 1.0f : 0.5f + 0.5f * std::fabs(std::sin(static_cast<float>(g_now % 1600) / 1600.f * 3.14159f));
 -    std::string main, extra, ping;
 +inline void badge(const BadgeView& v, int corner, float a = 1.0f) {
-+    const float pad = u(12), size = u(15), small = u(12), w = u(kPanelW), headH = u(50), room = w - 2 * pad - u(42);
++    const float pad = u(12), size = u(15), fine = u(12), w = u(kPanelW), headH = u(50), room = w - 2 * pad - u(42);
 +    const uint32_t c = v.link == 1 ? pingColour(v.ping) : (v.link == 0 ? kWarn : (v.link == 5 ? kMist : kDanger));
 +    const float pulse = v.link == 1 || v.link == 5 ? 1.0f : 0.5f + 0.5f * std::fabs(std::sin(static_cast<float>(g_now % 1600) / 1600.f * 3.14159f));
 +    std::string main = v.server, under;
@@ -3822,7 +3843,7 @@ index ca24e1b..e43dc6d 100644
 -    tx += label(main, tx, cy, size, P_SEMI, kSand);
 -    if (!extra.empty()) label(extra, tx + g, cy, size, P_TEXT, kMist);
 -    frame(x, y, w, h);
-+    if ((v.link == 0 || v.link == 3) && !v.reason.empty()) said = wrap(v.reason, small, P_SEMI, w - 2 * pad, 8);
++    if ((v.link == 0 || v.link == 3) && !v.reason.empty()) said = wrap(v.reason, fine, P_SEMI, w - 2 * pad, 8);
 +    const float lineH = u(18), h = headH + (said.empty() ? 0 : said.size() * lineH + u(10));
 +    float x, y;
 +    place(corner, w, h, x, y);
@@ -3831,9 +3852,9 @@ index ca24e1b..e43dc6d 100644
 +    // The rim is as full as the answer is quick: empty from 300 ms on.
 +    disc(x + pad + u(16), mid, u(16), v.link == 1 ? 1 - v.ping / 300.0f : 1, c, v.link == 1 || v.link == 5 ? Sign::Signal : Sign::Warning, a * pulse);
 +    label(fitLabel(main, size, P_BOLD, room), tx, mid - u(8), size, P_BOLD, kSand, a);
-+    label(fitLabel(under, small, P_SEMI, room), tx, mid + u(9), small, P_SEMI, v.link == 1 && !v.verWarn ? kMist : c, a);
++    label(fitLabel(under, fine, P_SEMI, room), tx, mid + u(9), fine, P_SEMI, v.link == 1 && !v.verWarn ? kMist : c, a);
 +    float ly = y + headH + lineH / 2;
-+    for (const auto& l : said) label(l, x + pad, ly, small, P_SEMI, kSand, a), ly += lineH;
++    for (const auto& l : said) label(l, x + pad, ly, fine, P_SEMI, kSand, a), ly += lineH;
  }
  
  // The connection-lost box, centred in the upper third (netlost.h): the server stopped answering, and we leave in
