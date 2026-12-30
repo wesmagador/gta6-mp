@@ -3917,7 +3917,7 @@ index ca24e1b..d32441f 100644
      if (v.typing) {
          // ---- the entry bar ----
 diff --git a/client/ui_preview.cpp b/client/ui_preview.cpp
-index 1331473..8f5842a 100644
+index 1331473..cf60ab9 100644
 --- a/client/ui_preview.cpp
 +++ b/client/ui_preview.cpp
 @@ -103,6 +103,8 @@ int wmain(int argc, wchar_t** argv) {
@@ -4027,7 +4027,8 @@ index 1331473..8f5842a 100644
          } else if (scene == 9) {
              badge({3, "Leonida Roleplay", "Alex",
                     "You are not on the allow list of this server. Ask for a place on our community page, with the name you play "
-                    "with and the license identifier shown in the log, and come back once someone answers you.", 0});
+-                   "with and the license identifier shown in the log, and come back once someone answers you.", 0});
++                   "with and the license identifier shown in the log, and come back once someone answers you.", 0}, TOP_LEFT);
          } else {
 -            playerList({}, 0, "JOGADORES", "0 por perto", "F3");
 -            badge({scene == 1 ? 0 : (scene == 2 ? 2 : 3), "190.12.44.7:7788", "Alex", "server full", 0});
