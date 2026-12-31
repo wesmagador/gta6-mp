@@ -72,11 +72,6 @@ if [ -f "$DEST/server.cfg" ] && grep -q '^set sv_master' "$DEST/server.cfg"; the
         sed -i -E '0,/^ensure +vimp-online/s//ensure vimp-criador\n&/' "$DEST/server.cfg"
         echo "   + ensure vimp-criador"
     fi
-    if ! grep -qE '^sets?r? +vimp_mods' "$DEST/server.cfg"; then
-        # (Antes dos resources, numa linha so dela, mesmo se o arquivo nao termina em fim de linha.)
-        sed -i '1i set vimp_mods "off"' "$DEST/server.cfg"
-        echo "   + set vimp_mods \"off\""
-    fi
 else
     install -m 644 "$SRC/server.cfg" "$DEST/server.cfg"
 fi

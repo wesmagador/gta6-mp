@@ -67,7 +67,9 @@ As listas de rostos e pecas saem de `tools/criador-dados.py`, com os dados do [K
 
 ### Sem mods
 
-Com `set vimp_mods "off"`, o servidor tira quem tem um mod carregado no jogo: um programa da pasta de mods, um `.asi` de qualquer lugar, ou o que estiver em `vimp_blocked_files`. Os que so estao na pasta nao contam. `vimp_allowed_files` abre excecoes. O GTA 6 Kaliw ja entra sem os mods. Quem diz o que esta carregado e o jogo do jogador: isso para os mods e menus comuns, nao um cliente alterado de proposito.
+O GTA 6 Kaliw desliga os mods dentro do jogo ao entrar num servidor, e os liga de novo na historia; a pasta de mods fica como esta. O servidor nao tira ninguem por causa de mods (`vimp_mods "on"`), por escolha do dono dele.
+
+Se um dia for preciso: com `set vimp_mods "off"`, o servidor tira quem tem um mod carregado no jogo: um programa da pasta de mods, um `.asi` de qualquer lugar, ou o que estiver em `vimp_blocked_files`. Os que so estao na pasta nao contam. `vimp_allowed_files` abre excecoes. O GTA 6 Kaliw ja entra sem os mods. Quem diz o que esta carregado e o jogo do jogador: isso para os mods e menus comuns, nao um cliente alterado de proposito.
 
 Isso e do servidor com [`servidor-kaliw/0001-sem-mods.patch`](servidor-kaliw/0001-sem-mods.patch), montado pelo workflow `servidor-kaliw`. O servidor oficial ignora a linha.
 
