@@ -339,8 +339,12 @@ local function backOrClose()
     end
 end
 
+-- Durante a criacao do personagem o menu nao abre.
+local creating = false
+AddEventHandler('vimp_criador:estado', function(on) creating = on end)
+
 local function openMenu()
-    if isOpen then return end
+    if isOpen or creating then return end
     isOpen = true
     lastToggleAt = GetGameTimer()
     stack = { { id = 'root', sel = 1, opts = {} } }

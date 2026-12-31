@@ -336,14 +336,63 @@ if type(exports) == 'table' or type(exports) == 'function' then
     pcall(exports, 'AddReward', addReward)
 end
 
+-- O personagem que o jogador criou (vimp-criador) e dele para sempre: modelo, rosto e medidas nao mudam mais.
+local function criadoDe(char)
+    return type(char) == 'table' and type(char.criado) == 'table' and char.criado or nil
+end
+
+local function devolve(src)
+    local p = ensureProfile(src)
+    local char = type(p.char) == 'table' and p.char or false
+    TriggerClientEvent('vimp_online:character', src, char)
+    local criado = criadoDe(char)
+    if criado then TriggerEvent('vimp_criador:tem', src, criado) end
+end
+
+-- Quem ainda nao criou o seu cria antes de jogar, tambem quem ja jogava aqui.
+local function entra(src)
+    if not criadoDe(ensureProfile(src).char) and GetResourceState('vimp-criador') == 'started' then
+        TriggerEvent('vimp_criador:comecar', src)
+    else
+        devolve(src)
+    end
+end
+
+-- Do vimp-criador, que ja conferiu a escolha.
+AddEventHandler('vimp_online:criado', function(src, criado, pecas)
+    if not GetPlayerName(src) then return end
+    local p, id = ensureProfile(src)
+    if type(p.char) ~= 'table' then p.char = {} end
+    if criadoDe(p.char) then return devolve(src) end
+    p.char.criado, p.char.model, p.char.clothes = criado, criado.modelo, pecas
+    saveProfile(id)
+    if p.guest then tell(src, 'Sem conta de licenca, este personagem vale so ate voce sair.') end
+    devolve(src)
+end)
+
+-- A criacao nao abriu: joga como esta, e ela volta na proxima entrada.
+AddEventHandler('vimp_online:semCriacao', function(src)
+    if GetPlayerName(src) then devolve(src) end
+end)
+
+-- Um admin mandou refazer.
+AddEventHandler('vimp_online:refazer', function(src)
+    if not GetPlayerName(src) then return end
+    local p, id = ensureProfile(src)
+    restored[src] = nil
+    if type(p.char) == 'table' then p.char.criado, p.char.model, p.char.clothes = nil, nil, nil end
+    saveProfile(id)
+    TriggerClientEvent('vimp_online:solta', src)
+    entra(src)
+end)
+
 -- Cliente pronto
 RegisterNetEvent('vimp_online:ready', function()
     local src = tonumber(source)
     if src and src > 0 then
         restored[src] = nil
         syncProfile(src)
-        local p = ensureProfile(src)
-        TriggerClientEvent('vimp_online:character', src, type(p.char) == 'table' and p.char or false)
+        entra(src)
     end
 end)
 
@@ -375,7 +424,7 @@ local function sample(src)
     local tenth = function(v) return math.floor(v * 10 + 0.5) / 10 end
     char.x, char.y, char.z, char.h, char.health = tenth(c.x), tenth(c.y), tenth(c.z), tenth(h), health
     local model = GetEntityModel(ped)
-    if model and model ~= 0 then char.model = ('0x%016X'):format(model) end
+    if model and model ~= 0 and not criadoDe(char) then char.model = ('0x%016X'):format(model) end
     dirty[id] = true
 end
 
@@ -409,8 +458,21 @@ RegisterNetEvent('vimp_online:look', function(clothes, weapons)
     local wears = hashes(clothes, MAX_CLOTHES, function(piece)
         if type(piece) ~= 'table' then return nil end
         local item, variant = hash(piece[1]), hash(piece[2])
-        return item and item ~= 0 and variant and { item, variant } or nil
+        return item and item ~= 0 and variant and { item, variant, hash(piece[3]) } or nil
     end)
+    -- O rosto e o que ele criou, seja o que for que o jogo dele diga.
+    local criado = criadoDe(char)
+    if wears and #wears > 0 and criado and type(criado.fixas) == 'table' and #criado.fixas > 0 then
+        local minha, todas = {}, {}
+        for _, f in ipairs(criado.fixas) do
+            minha[f[3]] = true
+            todas[#todas + 1] = f
+        end
+        for _, piece in ipairs(wears) do
+            if not minha[piece[3]] and #todas < MAX_CLOTHES then todas[#todas + 1] = piece end
+        end
+        wears = todas
+    end
     local carries = hashes(weapons, MAX_WEAPONS, function(w) w = hash(w) return w ~= 0 and w or nil end)
     if wears and #wears > 0 then char.clothes = wears end
     if carries then char.weapons = carries end

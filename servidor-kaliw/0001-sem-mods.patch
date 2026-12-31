@@ -1,0 +1,187 @@
+diff --git a/server/src/integrity.rs b/server/src/integrity.rs
+index a5f3a4e..f8c437b 100644
+--- a/server/src/integrity.rs
++++ b/server/src/integrity.rs
+@@ -62,6 +62,45 @@ impl Rule {
+ pub struct Lists {
+     pub allowed: Vec<Rule>,
+     pub blocked: Vec<Rule>,
++    /// `vimp_mods off`: a player whose game has a mod loaded is put out (`mods_in`).
++    pub no_mods: bool,
++}
++
++/// What VI:MP itself is made of in a game, by name: its client as a plugin or as a part of the program that runs the
++/// game, the plugin host, the stream library and the loader.
++const PARTS: [&str; 5] = ["vimp.asi", "gta6-online.dll", "vicehook.dll", "vimp_stream.dll", "xinput1_4.dll"];
++
++/// `vimp_mods off`: the mods in a game, by name. A mod is a program loaded from the mods folder, or a plugin (.asi)
++/// loaded from anywhere, that is not VI:MP's own; and whatever `vimp_blocked_files` names, once it is loaded. A file
++/// that only lies in the folder does nothing in this game and is not one. Unsigned modules from elsewhere are not
++/// judged here (overlays, the layer's own files): `vimp_blocked_files` names those that are menus.
++/// As the rest of this file: it trusts the report of the game.
++pub fn mods_in(files: &[IntegrityFile], lists: &Lists) -> Vec<String> {
++    let mut names: Vec<String> = files
++        .iter()
++        .filter(|f| f.flags & FILE_LOADED != 0)
++        .filter(|f| {
++            if lists.blocked.iter().any(|r| r.fits(f)) {
++                return true;
++            }
++            let plugin = f.place == PLACE_MODS || f.name.ends_with(".asi");
++            plugin && !PARTS.contains(&f.name.as_str()) && !lists.allowed.iter().any(|r| r.fits(f))
++        })
++        .map(|f| f.name.clone())
++        .collect();
++    names.sort();
++    names.dedup();
++    names
++}
++
++/// The text a player put out for a mod reads.
++pub fn no_mods_text(names: &[String]) -> String {
++    const SHOWN: usize = 5;
++    let more = if names.len() > SHOWN { format!(" e mais {}", names.len() - SHOWN) } else { String::new() };
++    format!(
++        "Este servidor não aceita mods nem menus de mods. No seu jogo: {}{more}. Feche o jogo, tire os mods da pasta Mods e entre de novo. No GTA 6 Kaliw atualizado isso é automático.",
++        names.iter().take(SHOWN).cloned().collect::<Vec<_>>().join(", ")
++    )
+ }
+ 
+ fn hex32(s: &str) -> Option<[u8; 32]> {
+@@ -377,6 +416,23 @@ mod tests {
+         assert_eq!(parse_sums(&digest), Some(Official::Known(HashMap::from([("vimp.asi".to_string(), vec![[5; 32]])]))));
+     }
+ 
++    #[test]
++    fn without_mods_only_what_is_loaded_and_not_ours_counts() {
++        let none = Lists { no_mods: true, ..Default::default() };
++        let mut f = clean();
++        f.push(file(PLACE_OTHER, FILE_LOADED, 60, "gta6-online.dll"));
++        f.push(file(PLACE_MODS, 0, 61, "kerosene.asi"));
++        f.push(file(PLACE_OTHER, FILE_LOADED, 62, "overlay.dll"));
++        assert!(mods_in(&f, &none).is_empty(), "{:?}", mods_in(&f, &none));
++        f.push(file(PLACE_MODS, FILE_LOADED, 63, "menyoo.asi"));
++        f.push(file(PLACE_MODS, FILE_LOADED, 64, "dxgi.dll"));
++        f.push(file(PLACE_GAME, FILE_LOADED, 65, "trainer.asi"));
++        assert_eq!(mods_in(&f, &none), ["dxgi.dll", "menyoo.asi", "trainer.asi"]);
++        let lists = Lists { allowed: vec![Rule::Name("dxgi.dll".into())], blocked: vec![Rule::Name("overlay.dll".into()), Rule::Name("kerosene.asi".into())], no_mods: true };
++        assert_eq!(mods_in(&f, &lists), ["menyoo.asi", "overlay.dll", "trainer.asi"]);
++        assert!(no_mods_text(&mods_in(&f, &lists)).contains("menyoo.asi, overlay.dll, trainer.asi."));
++    }
++
+     #[test]
+     fn a_clean_game_is_taken() {
+         let v = judge(&clean(), "1.0.0", &release(), &Lists::default(), true);
+@@ -517,7 +573,7 @@ mod tests {
+             let v = judge(&f, "1.0.0", &release(), &Lists::default(), false);
+             assert!(v.ok() && v.notes.iter().any(|n| n.contains("inject.dll")), "{}: {:?} {:?}", b.name, v.problems, v.notes);
+             let (blocked, _) = parse_rules("inject.dll");
+-            assert!(!judge(&f, "1.0.0", &release(), &Lists { allowed: Vec::new(), blocked }, false).ok());
++            assert!(!judge(&f, "1.0.0", &release(), &Lists { blocked, ..Default::default() }, false).ok());
+         }
+     }
+ 
+@@ -528,12 +584,12 @@ mod tests {
+         f.push(file(PLACE_MODS, FILE_LOADED, 50, "mymenu.asi"));
+         let (allowed, bad) = parse_rules(&format!("MyMenu.asi, {} ..\\x.dll", hex(&[99; 32])));
+         assert_eq!(bad, vec!["..\\x.dll".to_string()]);
+-        let lists = Lists { allowed, blocked: Vec::new() };
++        let lists = Lists { allowed, ..Default::default() };
+         assert!(judge(&f, "1.0.0", &release(), &lists, true).ok());
+ 
+         // Blocked wins over allowed, and reaches the game's folder too.
+         let (blocked, _) = parse_rules(&format!("vodka.exe {}", hex(&[50; 32])));
+-        let v = judge(&f, "1.0.0", &release(), &Lists { allowed: lists.allowed.clone(), blocked }, true);
++        let v = judge(&f, "1.0.0", &release(), &Lists { allowed: lists.allowed.clone(), blocked, no_mods: false }, true);
+         assert_eq!(v.problems.len(), 2, "{:?}", v.problems);
+     }
+ 
+@@ -542,7 +598,7 @@ mod tests {
+         let v = judge(&clean(), "9.9.9", &Official::NotARelease, &Lists::default(), true);
+         assert_eq!(v.problems.len(), 3, "its three client files: {:?}", v.problems);
+         let (allowed, _) = parse_rules("vimp.asi vicehook.dll xinput1_4.dll");
+-        assert!(judge(&clean(), "9.9.9", &Official::NotARelease, &Lists { allowed, blocked: Vec::new() }, true).ok(), "a build of one's own, allowed by name");
++        assert!(judge(&clean(), "9.9.9", &Official::NotARelease, &Lists { allowed, ..Default::default() }, true).ok(), "a build of one's own, allowed by name");
+ 
+         let mut f = clean();
+         f.push(file(PLACE_MODS, 0, 50, "trainer.asi"));
+diff --git a/server/src/lib.rs b/server/src/lib.rs
+index 32ba16d..331194d 100644
+--- a/server/src/lib.rs
++++ b/server/src/lib.rs
+@@ -1472,6 +1472,15 @@ impl Core {
+         let Some(p) = self.players.get(&id) else { return };
+         let Some(files) = p.integrity_report.as_ref() else { return };
+         let name = p.name.clone();
++        // `vimp_mods off`: before anything is asked of GitHub, and also for a player on the server's own machine.
++        if self.cfg.integrity.no_mods {
++            let mods = integrity::mods_in(files, &self.cfg.integrity);
++            if !mods.is_empty() {
++                self.log.push(format!("integrity: {name} (id {id}) put out, mods in the game: {}", mods.join(", ")));
++                self.put_out(id, "Mods não são permitidos", &integrity::no_mods_text(&mods), "mods in the game");
++                return;
++            }
++        }
+         let layer = p.integrity_layer;
+         let version = p.client_version.clone().filter(|v| integrity::valid_version(v));
+         let official = match &version {
+diff --git a/server/src/main.rs b/server/src/main.rs
+index 81f2841..4239563 100644
+--- a/server/src/main.rs
++++ b/server/src/main.rs
+@@ -42,7 +42,7 @@ fn usage() -> ! {
+          --name: what the server list shows. --spawn: where freeroam players start.
+          --password: players must give it to join (the server list shows the server as locked).
+          --cfg: a FiveM-style server.cfg (ensure/start, set/setr/sets, exec, sv_hostname, sv_maxclients,
+-         sv_password, endpoint_add_udp, and VI:MP's vimp_spawn, vimp_pvp, vimp_jacking, vimp_weapon_drops, vimp_relay_batch_ms, vimp_recv_batch, vimp_min_client_version, vimp_allowed_files, vimp_blocked_files, vimp_client_logs, vimp_server_log, vimp_vehicle_keep, vimp_worldsync, vimp_npc_dense, vimp_traffic_dense, vimp_world, vimp_move_max_speed, vimp_time, vimp_time_scale, vimp_time_utc_offset, vimp_weather, vimp_weather_cycle, vimp_weather_random, vimp_weather_blend, vimp_db, vimp_db_strict, vimp_server_keys, vimp_js_node, vimp_dotnet, vimp_csharp_host and vimp_resources); resources come from
++         sv_password, endpoint_add_udp, and VI:MP's vimp_spawn, vimp_pvp, vimp_jacking, vimp_weapon_drops, vimp_relay_batch_ms, vimp_recv_batch, vimp_min_client_version, vimp_allowed_files, vimp_blocked_files, vimp_mods, vimp_client_logs, vimp_server_log, vimp_vehicle_keep, vimp_worldsync, vimp_npc_dense, vimp_traffic_dense, vimp_world, vimp_move_max_speed, vimp_time, vimp_time_scale, vimp_time_utc_offset, vimp_weather, vimp_weather_cycle, vimp_weather_random, vimp_weather_blend, vimp_db, vimp_db_strict, vimp_server_keys, vimp_js_node, vimp_dotnet, vimp_csharp_host and vimp_resources); resources come from
+          --resources, else vimp_resources, else the resources folder next to it. Flags win over the cfg.
+          Public list: off by default; set sv_master 1 in the cfg to send a heartbeat to the masterlist
+          (sv_masterUrl changes where to).
+@@ -313,6 +313,14 @@ fn config(mut a: impl Iterator<Item = String>, check: bool, log: &dyn Fn(&str))
+                         *slot = rules;
+                     }
+                 }
++                // vimp_mods: "off" puts out a player whose game has a mod loaded (integrity.rs, mods_in).
++                if let Some(v) = cfg.var("vimp_mods") {
++                    match v.trim().to_ascii_lowercase().as_str() {
++                        "off" | "0" | "no" | "false" => c.integrity.no_mods = true,
++                        "" | "on" | "1" | "yes" | "true" => {}
++                        _ => log(&format!("server.cfg: vimp_mods {v} is not on or off: mods are not looked for")),
++                    }
++                }
+                 // vimp_min_client_version: "server" (default, this server's own version), "off", or a version.
+                 if let Some(v) = cfg.var("vimp_min_client_version").filter(|s| !s.trim().is_empty()) {
+                     let v = v.trim();
+diff --git a/server/tests/sim.rs b/server/tests/sim.rs
+index 66bf617..4f461b9 100644
+--- a/server/tests/sim.rs
++++ b/server/tests/sim.rs
+@@ -5688,6 +5688,27 @@ fn a_clean_game_stays_and_one_with_a_trainer_is_put_out() {
+     assert!(said.contains("mods\\trainer.asi"), "{said}");
+ }
+ 
++/// `vimp_mods off` really puts a player out, on the server's own machine too, and says which file it is.
++#[test]
++fn a_server_without_mods_puts_out_a_game_with_one() {
++    use vimp_proto::blob::{FILE_LOADED, PLACE_MODS, PLACE_OTHER};
++    for ip in [[203, 0, 113, 5], [127, 0, 0, 1]] {
++        let mut cfg = Config::default();
++        cfg.integrity.no_mods = true;
++        let mut r = Remote::new(cfg, ip);
++        // A client that is a part of the program, with mods that only lie in the folder.
++        r.report(&game_files(&[(PLACE_OTHER, FILE_LOADED, "gta6-online.dll"), (PLACE_MODS, 0, "trainer.asi")]));
++        r.release(1);
++        assert!(r.cl.refused.is_none(), "{:?}", r.cl.refused);
++        assert_eq!(r.core.player_names().len(), 1);
++        // The menu is loaded while playing.
++        r.cl.send_blob(vimp_proto::blob::KIND_INTEGRITY, &vimp_proto::blob::integrity(&game_files(&[(PLACE_MODS, FILE_LOADED, "trainer.asi")])));
++        r.run(300);
++        assert!(r.cl.refused.as_ref().is_some_and(|s| s.contains("trainer.asi")), "{:?}", r.cl.refused);
++        assert!(r.core.player_names().is_empty());
++    }
++}
++
+ /// What 0.3.3 got wrong: larp and its forks (VODKA) load the game images they prepare as unsigned DLLs from their
+ /// cache, and their own DLLs from folders under their own. The client of 0.3.3 reports those as "from elsewhere"
+ /// and the server of 0.3.3 put every such player out.

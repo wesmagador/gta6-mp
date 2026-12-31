@@ -59,6 +59,18 @@ O `vimp-online` guarda cada jogador no servidor, pela licenca do jogo: posicao, 
 
 Corridas, eventos e colecionaveis so pagam quando o servidor ve o jogador no lugar (`lua5.4 tests/plugins.lua` confere). Um jogador pode pedir um evento com `/evento` quando nao ha outro; parar ou trocar e dos admins.
 
+### Criacao do personagem
+
+Quem entra pela primeira vez, ou ja jogava e ainda nao tem o seu, abre a criacao (`vimp-criador`): sexo, rosto, corpo, cabelo e roupa. O servidor confere a escolha e guarda junto com o perfil. Depois disso o rosto, o modelo e as medidas nao mudam mais; a roupa e as armas mudam no jogo. So um admin manda refazer, com `/refazerpersonagem <id>`. As barbas e a maquiagem do barbeiro so existem nos dois corpos da historia.
+
+As listas de rostos e pecas saem de `tools/criador-dados.py`, com os dados do [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT). `lua5.4 tests/criador.lua` confere o caminho todo com um jogo de mentira.
+
+### Sem mods
+
+Com `set vimp_mods "off"`, o servidor tira quem tem um mod carregado no jogo: um programa da pasta de mods, um `.asi` de qualquer lugar, ou o que estiver em `vimp_blocked_files`. Os que so estao na pasta nao contam. `vimp_allowed_files` abre excecoes. O GTA 6 Kaliw ja entra sem os mods. Quem diz o que esta carregado e o jogo do jogador: isso para os mods e menus comuns, nao um cliente alterado de proposito.
+
+Isso e do servidor com [`servidor-kaliw/0001-sem-mods.patch`](servidor-kaliw/0001-sem-mods.patch), montado pelo workflow `servidor-kaliw`. O servidor oficial ignora a linha.
+
 ### Lista publica
 
 O `sv_master 1` do [`server.cfg`](server/server.cfg) avisa a lista uma vez por minuto. Ela so mostra o servidor se conseguir alcanca-lo de volta, entao a porta **7757 precisa estar aberta em UDP e em TCP** no roteador e no firewall. O console diz o resultado:

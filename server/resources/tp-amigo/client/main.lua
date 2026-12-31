@@ -42,8 +42,12 @@ local function draw()
     DrawVimpText('Setas: escolher   Enter: ir   Home: fechar', x + 18, y + 58 + shown * 34, 15, 'plain', MIST, 1, 0)
 end
 
+-- Durante a criacao do personagem nao abre.
+local creating = false
+AddEventHandler('vimp_criador:estado', function(on) creating = on end)
+
 local function show()
-    if open then return end
+    if open or creating then return end
     open, players, selected = true, nil, 1
     TriggerServerEvent('tpamigo:list')
     CreateThread(function()

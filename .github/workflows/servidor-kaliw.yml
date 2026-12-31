@@ -1,0 +1,55 @@
+name: servidor-kaliw
+
+# O servidor VI:MP com servidor-kaliw/*.patch, montado do codigo oficial. Ubuntu 22.04: roda com glibc 2.35 ou mais nova.
+on:
+  push:
+    paths: ['servidor-kaliw/**', '.github/workflows/servidor-kaliw.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  VIMP_REPO: https://github.com/VI-MP/VI-MP
+  VIMP_COMMIT: 20f8e410826e1e9a85990f3d9f6d190247a7b68b
+
+jobs:
+  servidor:
+    strategy:
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Codigo oficial e patches
+        run: |
+          set -euo pipefail
+          git config --global core.autocrlf false
+          git init -q vimp
+          git -C vimp fetch -q --depth 1 "$VIMP_REPO" "$VIMP_COMMIT"
+          git -C vimp checkout -q FETCH_HEAD
+          git -C vimp submodule update -q --init --depth 1
+          for p in servidor-kaliw/*.patch; do git -C vimp apply --whitespace=nowarn "../$p"; done
+      - name: Montar e testar
+        working-directory: vimp
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="--remap-path-prefix=$PWD=vimp"
+          cargo build --release --locked -p vimp-server
+          cargo test --release --locked -q -p vimp-server
+      - name: Juntar
+        run: |
+          mkdir out
+          cp vimp/target/release/vimp-server$([ "$RUNNER_OS" = Windows ] && echo .exe) vimp/LICENSE servidor-kaliw/*.patch out/
+          sha256sum out/vimp-server*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vimp-server-${{ runner.os }}
+          path: out
+          if-no-files-found: error
