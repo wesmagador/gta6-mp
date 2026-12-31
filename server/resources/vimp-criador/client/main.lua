@@ -8,6 +8,7 @@ local PAD = { cima = 0x0001, baixo = 0x0002, esq = 0x0004, dir = 0x0008, antes =
 local REPETE_APOS, REPETE_CADA = 400, 120 -- ms segurando
 local FOLGA = 0.25                        -- o que um analogico solto ainda marca
 local MAX_FALHAS = 10 -- pecas seguidas que este corpo nao aceita, ate desistir da linha
+local PRAZO_PECA = 10000 -- o jogo desiste de carregar uma peca aos 8 s, e o que ele veste e lido uma vez por segundo
 local GRUPOS = { jovem = 'Jovem', adulto = 'Adulto', maduro = 'Maduro', forte = 'Corpo grande', historia = 'Da história' }
 
 local function cats(...)
@@ -101,19 +102,22 @@ local function tiraDe(lista, fica, quais)
     end
 end
 
--- 'sim': aparece no corpo. 'nao': este corpo nao tem a peca. 'fora': o jogo dele nao deixa mudar pecas.
+-- 'sim': aparece no corpo. 'nao': este corpo nao tem a peca. 'lento': o jogo aceitou e ela nao apareceu a tempo.
+-- 'fora': o jogo dele nao deixa mudar pecas.
 local function poe(linha, hash)
     local tinha = veste()
-    local antes = assinatura(tinha)
+    local havia = {}
+    for _, p in ipairs(tinha) do havia[p[1] .. ':' .. p[2]] = true end
     local ok, por = pede(hash, 0)
-    if not ok then return (por == 'unknown item' or por == 'load failed') and 'nao' or 'fora' end
-    -- (O que ele veste e lido uma vez por segundo. Barbas, maquiagem e cores viram outras pecas: basta ter mudado.)
-    local mudou = espera(4500, function()
-        local agora = veste()
-        for _, p in ipairs(agora) do if p[1] == hash then return true end end
-        return assinatura(agora) ~= antes
+    if not ok then return por == 'unknown item' and 'nao' or (por == 'busy' or por == 'load failed') and 'lento' or 'fora', por end
+    -- (Barbas, maquiagem e cores viram outras pecas: basta ter entrado uma. So ter saido alguma nao conta: e a de antes, atrasada.)
+    local entrou = espera(PRAZO_PECA, function()
+        for _, p in ipairs(veste()) do
+            if p[1] == hash or not havia[p[1] .. ':' .. p[2]] then return true end
+        end
+        return false
     end)
-    if not mudou then return 'nao' end
+    if not entrou then return 'lento', 'nao apareceu' end
     -- (So o que ja estava: uma barba entra com outras pecas que a dela.)
     local ainda = {}
     for _, p in ipairs(veste()) do ainda[p[1]] = true end
@@ -294,14 +298,26 @@ pedePeca = function(linha, dir)
                 end
                 return
             end
-            local r = poe(linha, lista[n][1])
+            local r, por = poe(linha, lista[n][1])
+            -- (A demora do jogo nao e recusa: tenta outra vez a mesma, e nunca troca a escolha por isso.)
+            if r == 'lento' and aberto and not fila[linha] and not fila.rosto then r, por = poe(linha, lista[n][1]) end
+            if r ~= 'sim' then print(('[criador] %s %08X: %s (%s)'):format(linha, lista[n][1], r, tostring(por))) end
+            if r == 'lento' then
+                if aberto and not fila[linha] and not fila.rosto then
+                    aviso = L.nome .. ': o jogo demorou a carregar esta peça. Ela continua escolhida; mude e volte para tentar de novo.'
+                end
+                return
+            end
             if r == 'sim' then
                 -- Um vestido saiu inteiro: o outro lado nao fica sem roupa.
                 local outra = linha == 'cima' and 'baixo' or linha == 'baixo' and 'cima'
                 if outra and not fila[outra] then
-                    local tem = false
-                    for _, p in ipairs(veste()) do tem = tem or PECAS[outra].cats[p[3]] end
-                    if not tem then e.posto[outra] = 1 pedePeca(outra, 1) end
+                    -- (So depois de a leitura assentar: no meio da troca o corpo aparece sem pecas que ele tem.)
+                    local tem = espera(2500, function()
+                        for _, p in ipairs(veste()) do if PECAS[outra].cats[p[3]] then return true end end
+                        return false
+                    end)
+                    if not tem and aberto and not fila[outra] and not fila.rosto then e.posto[outra] = 1 pedePeca(outra, 1) end
                 end
                 return
             end

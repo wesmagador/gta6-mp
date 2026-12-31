@@ -111,6 +111,10 @@ local function cl(res, files)
   env.SetPlayerOutfitPiece = function(h, v, tira)
     if tira then for i, p in ipairs(G.outfit) do if p.hash == h then table.remove(G.outfit, i) return true end end return false, 'expected one worn item' end
     if G.sem[h] then return false, 'unknown item' end
+    if G.carga then return false, 'busy' end
+    if G.demora then G.carga = { h, v, agora + G.demora, G.demora > 8000 } return true end
+    return env.entra(h, v) end
+  env.entra = function(h, v)
     local cat = (G.cats or {})[h] or TS
     for i, p in ipairs(G.outfit) do if p.category == cat then table.remove(G.outfit, i) break end end
     table.insert(G.outfit, { hash = h, variant = v, category = cat }) return true end
@@ -126,12 +130,14 @@ local function cl(res, files)
   for _, f in ipairs(files) do assert(loadfile(RES .. f, 't', env))() end
   return env
 end
+local ambiente
 local function run(ms)
   local ate = agora + ms
   while agora < ate do
     agora = agora + 50
     if G.state == 1 and agora >= G.doneAt then if G.quebrado then G.state = -1 else G.state, G.model = 2, G.next roll(G.model) end end
     if G.refsState == 1 and agora >= G.refsAt then G.refsState = 2 G.outfit[1].hash = 1000 + tonumber(G.wantRefs:match('/(%d+)')) G.refs = G.wantRefs end
+    if G.carga and agora >= math.min(G.carga[3], G.carga[3] - G.demora + 8000) then local c = G.carga G.carga = nil if not c[4] then ambiente.entra(c[1], c[2]) end end
     if agora % 1000 == 0 then G.seen = copy(G.outfit) end
     for i = #threads, 1, -1 do if coroutine.status(threads[i].co) == 'dead' then table.remove(threads, i) end end
     for i = 1, #threads do
@@ -159,7 +165,7 @@ local function liga()
 end
 local function entra()
   G.nui, G.capa = nil, true
-  cl('vimp-criador', { 'vimp-criador/shared/rostos.lua', 'vimp-criador/shared/corpo.lua', 'vimp-criador/client/catalogo.lua', 'vimp-criador/client/main.lua' })
+  ambiente = cl('vimp-criador', { 'vimp-criador/shared/rostos.lua', 'vimp-criador/shared/corpo.lua', 'vimp-criador/client/catalogo.lua', 'vimp-criador/client/main.lua' })
   return cl('vimp-online', { 'vimp-online/client/main.lua' })
 end
 
@@ -186,6 +192,11 @@ local cat = {} assert(loadfile(RES .. 'vimp-criador/client/catalogo.lua', 't', c
 G.cats = {} for _, p in ipairs(cat.Catalogo.f.baixo) do G.cats[p[1]] = PANT end for _, p in ipairs(cat.Catalogo.f.cabelo) do G.cats[p[1]] = HAIR end
 G.sem[cat.Catalogo.f.cima[1][1]], G.sem[cat.Catalogo.f.cima[2][1]] = true, true
 op('passo', 4) vai('cima') op('dir') run(6000) eq(linha('cima').valor, cat.Catalogo.f.cima[3][2], 'pula o que nao serve')
+-- O jogo devagar: a peca que demora fica escolhida, a que nunca chega tambem, com um aviso; o outro lado nao muda sozinho.
+local function veste(h) for _, p in ipairs(G.outfit) do if p.hash == h then return true end end end
+G.demora = 7000 op('dir') run(12000) eq(linha('cima').valor, cat.Catalogo.f.cima[4][2], 'a lenta fica') assert(veste(cat.Catalogo.f.cima[4][1])) eq(linha('baixo').valor, 'Como veio')
+G.demora = 60000 op('dir') run(26000) eq(linha('cima').valor, cat.Catalogo.f.cima[5][2], 'a escolha nao anda') assert(G.nui.alerta and G.nui.ajuda:find('demorou') and not G.nui.ocupado) assert(veste(cat.Catalogo.f.cima[4][1]))
+G.demora = nil op('esq') run(4000) op('dir') run(6000) eq(linha('cima').valor, cat.Catalogo.f.cima[5][2], 'e serve depois') assert(veste(cat.Catalogo.f.cima[5][1]) and not veste(cat.Catalogo.f.cima[4][1]))
 -- Nenhum cabelo da lista serve neste rosto: a linha some e nada trava.
 for _, p in ipairs(cat.Catalogo.f.cabelo) do G.sem[p[1]] = true end
 op('passo', 3) assert(not linha('barba') and not linha('maquiagem')) vai('cabelo') op('dir') run(6000) assert(not linha('cabelo'), 'cabelo some') assert(G.nui.ajuda:find('Corte'))
