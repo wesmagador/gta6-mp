@@ -21,7 +21,6 @@ Config.Accent = '#ff4f8b'
 -- Shown one after the other at the bottom left. {}: none.
 Config.Tips = {
 	'Enter abre o chat com todo mundo do servidor.',
-	'F3 mostra quem esta jogando e a que distancia.',
 	'Segure N para falar com quem esta perto.',
 	'Home abre o menu para teleportar ate um amigo.',
 }

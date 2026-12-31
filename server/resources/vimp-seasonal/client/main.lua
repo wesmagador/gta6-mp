@@ -11,10 +11,6 @@ local lastSnowWanted = false
 local slasherPed = 0
 local slasherVeh = 0
 
-local function nui(msg)
-    if type(SendNUIMessage) == 'function' then pcall(SendNUIMessage, msg) end
-end
-
 local function safeRemoveBlip(b)
     if not b or type(RemoveBlip) ~= 'function' then return end
     if type(Citizen) == 'table' and type(Citizen.PointerValueIntInitialized) == 'function' then
@@ -122,14 +118,16 @@ RegisterNetEvent('vimp_seasonal:sync', function(data)
     state = (type(data) == 'table') and data or { active = false }
     rebuildVisuals()
     applyMapSnow()
-    nui({
-        type = 'theme',
-        active = state.active == true,
+end)
+
+-- O HUD do online (vimp-online) pergunta enquanto esta na tela.
+AddEventHandler('vimp_online:hudAsk', function()
+    TriggerEvent('vimp_online:hudSeason', state.active and {
         name = state.name or '',
-        item = state.item or '',
+        item = state.item or 'Itens',
         done = state.done or 0,
         total = state.total or 10,
-    })
+    } or nil)
 end)
 
 RegisterNetEvent('vimp_seasonal:slasher', function()
@@ -186,14 +184,6 @@ local function toggleSnow()
     TriggerEvent('chat:addMessage', {
         args = { 'sazonal', snowEnabled and 'Neve no mapa: LIGADA.' or 'Neve no mapa: DESLIGADA.' }
     })
-    nui({
-        type = 'theme',
-        active = state.active == true,
-        name = state.name or '',
-        item = state.item or '',
-        done = state.done or 0,
-        total = state.total or 10,
-    })
 end
 
 RegisterCommand('neve', toggleSnow, false)
@@ -227,6 +217,5 @@ AddEventHandler('onResourceStop', function(resName)
         clearSlasher()
         if type(SetSnow) == 'function' then pcall(SetSnow, 0.0) end
         lastSnowWanted = false
-        nui({ type = 'hide' })
     end
 end)
