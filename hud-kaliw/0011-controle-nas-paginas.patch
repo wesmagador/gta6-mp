@@ -1,0 +1,51 @@
+diff --git a/client/scripts.cpp b/client/scripts.cpp
+index fd40496..2997284 100644
+--- a/client/scripts.cpp
++++ b/client/scripts.cpp
+@@ -3819,12 +3819,28 @@ int h_raw_key_disable(lua_State* L) {
+     return 1;
+ }
+ 
++// Kaliw's game reads the pads itself, a DualSense too, which is none for XInput and which ViceHook therefore never sees. It says what they read,
++// and keeps from its own reading what a page has (2: all, 1: what moves through a menu) until it was not told so for half a second.
++template <class Fn>
++Fn kaliwGame(const char* name) {
++    HMODULE game = GetModuleHandleW(L"hustler_game.dll");
++    return game ? reinterpret_cast<Fn>(GetProcAddress(game, name)) : nullptr;
++}
++void pageKeepsPad(int what) {
++    static const auto keeps = kaliwGame<void (*)(int)>("gta6_online_keeps_pad");
++    static bool kept = false;
++    if (keeps && (what || kept)) keeps(what);
++    kept = what != 0;
++}
++
+ // Both queries use ViceHook's merged XInput and SDL pads. Even a focused
+ // resource page can read the pad, but background games cannot.
+ bool readGamepad(VhPad& pad) {
+     using PadFn = BOOL (*)(VhPad*);  // looked up: getPadState is newer than ViceHook 0.3.2 (sdk/inc/main.h)
+     static const PadFn get = reinterpret_cast<PadFn>(GetProcAddress(GetModuleHandleW(L"ViceHook.dll"), "getPadState"));
+     const bool front = nui::ingame() ? gameFocused() : gameFocused() || (nui::focused() && nui::helperFocused());
++    static const auto kaliw = kaliwGame<int (*)(VhPad*)>("gta6_online_pad");
++    if (kaliw) return front && kaliw(&pad) != 0;
+     return front && get && get(&pad);
+ }
+ 
+@@ -4926,13 +4942,16 @@ void tick() {
+     nui::flush();  // what the scripts sent their pages leaves now, not at the next frame's poll
+     // In-game mode: a page with the keyboard keeps it from the game, as the page window in front did (the game reads
+     // its keys with GetAsyncKeyState, which the message hook cannot hold back).
+-    if (nui::keyboardTaken()) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
++    int padKept = nui::keyboardTaken() ? 2 : 0;
++    if (padKept) blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
+     // SetGameKeyboardBlocked: ViceHook's block lapses each frame, so it is asked for every frame while one is set.
+     for (auto& v : g_vms)
+         if (v->blockKeys) {
+             blockGameInput(VH_BLOCK_KEYBOARD | VH_BLOCK_PAD_NAV);
++            if (!padKept) padKept = 1;
+             break;
+         }
++    pageKeepsPad(padKept);
+     rollUsage(GetTickCount64());
+     static uint64_t lastSave = 0;
+     if (GetTickCount64() - lastSave > 5000) {

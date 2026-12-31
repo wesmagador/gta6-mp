@@ -10,6 +10,7 @@ Patches sobre o cliente oficial do [VI:MP](https://github.com/VI-MP/VI-MP) 0.3.9
 - `0006-um-dinheiro-e-sem-prologo.patch`: o dinheiro do jogo (o da historia) nao aparece num servidor, so o do servidor; `setr vimp_game_money on` o traz de volta, e os scripts leem `vimp_client_hud_money`. Ao entrar, o prologo da historia acaba assim que o mundo novo esta de pe, e o jogo deixa a imagem preta (`gta6_online_covered`) ate o jogador estar no ponto de entrada do servidor, no maximo 25 segundos.
 - `0009-tela-de-entrada.patch`: a tela de entrar num servidor (conectando, baixando recursos, iniciando, recusado) cobre a imagem inteira no visual da tela de preparacao dos shaders do jogo (fonte Archivo), em portugues, com a contagem dos arquivos. Ela fica ate o jogador estar no ponto de entrada, no lugar da imagem preta do 0006.
 - `0010-mods-desligados.patch`: um mod que o jogo desligou para entrar no servidor continua no processo, mas nada dele roda. O jogo diz os nomes (`KALIW_MODS_ASIDE`), e o cliente informa esses arquivos ao servidor como presentes, e nao como carregados. Um mod ligado continua informado como carregado.
+- `0011-controle-nas-paginas.patch`: as telas do servidor (`GetGamepadButtons`, `GetGamepadAxes`) recebem o controle como o jogo o le, tambem um DualSense, que nao e do tipo que o ViceHook enxerga. Enquanto uma tela tem o teclado, o controle inteiro fica com ela; com `SetGameKeyboardBlocked`, so as setas, A e B.
 
 ## Compilar
 

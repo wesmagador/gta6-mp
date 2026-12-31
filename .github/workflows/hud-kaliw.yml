@@ -48,6 +48,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'the patch of the screen of joining does not apply' }
           git -C vimp apply --whitespace=nowarn ../hud-kaliw/0010-mods-desligados.patch
           if ($LASTEXITCODE) { throw 'the patch of the mods that sleep does not apply' }
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0011-controle-nas-paginas.patch
+          if ($LASTEXITCODE) { throw 'the patch of the pad in the pages does not apply' }
       - name: Fetch libopus and V8
         working-directory: vimp
         run: |
