@@ -1,0 +1,28 @@
+diff --git a/client/pausemenu_lang.h b/client/pausemenu_lang.h
+index aeeeebb..a3c83ae 100644
+--- a/client/pausemenu_lang.h
++++ b/client/pausemenu_lang.h
+@@ -27,7 +27,7 @@ inline constexpr Words kWords[] = {
+      "Sí, cerrar el juego (se pierde lo no guardado)"},
+     {"pt-br", "Desconectar", "Sim, sair do servidor", "Sair do jogo", "Sim, fechar o jogo",
+      "Sim, fechar o jogo (o que não foi salvo será perdido)"},
+-    {"pt", "Desligar", "Sim, sair do servidor", "Sair do jogo", "Sim, fechar o jogo",
++    {"pt", "Desconectar", "Sim, sair do servidor", "Sair do jogo", "Sim, fechar o jogo",
+      "Sim, fechar o jogo (o que não foi guardado perde-se)"},
+     {"fr", "Se déconnecter", "Oui, quitter le serveur", "Quitter le jeu", "Oui, fermer le jeu",
+      "Oui, fermer le jeu (la progression non sauvegardée sera perdue)"},
+diff --git a/client/pausemenu_rows.h b/client/pausemenu_rows.h
+index 3572d64..176648b 100644
+--- a/client/pausemenu_rows.h
++++ b/client/pausemenu_rows.h
+@@ -107,7 +107,9 @@ std::vector<pm::Page> pages() {
+     };
+     const pausemenu_lang::Words& w = pausemenu_lang::wordsFor(pausemenu_lang::localeOf(g_language));
+     if (g_onServer) b.leavePage = ask(w.disconnect, w.leaveYes, kLeaveIcon);
+-    b.quitPage = ask(w.quit, lobby::g_on ? w.quitUnsaved : w.quitYes, kQuitIcon);
++    // The game this is a part of has an entry of its own that quits, in the story too.
++    static const bool partOfTheGame = GetEnvironmentVariableA("GTA6_ONLINE_DIR", nullptr, 0) > 1;
++    if (!partOfTheGame) b.quitPage = ask(w.quit, lobby::g_on ? w.quitUnsaved : w.quitYes, kQuitIcon);
+     std::lock_guard<std::mutex> lk(g_mu);
+     g_built = std::move(b);
+     return all;
