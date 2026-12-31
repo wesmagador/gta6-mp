@@ -44,6 +44,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'the patch of the look and the corners does not apply' }
           git -C vimp apply --whitespace=nowarn ../hud-kaliw/0006-um-dinheiro-e-sem-prologo.patch
           if ($LASTEXITCODE) { throw 'the patch of the money and the prologue does not apply' }
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0009-tela-de-entrada.patch
+          if ($LASTEXITCODE) { throw 'the patch of the screen of joining does not apply' }
       - name: Fetch libopus and V8
         working-directory: vimp
         run: |
@@ -80,7 +82,7 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force out/previews | Out-Null
           $exe = (Get-ChildItem vimp/build/client -Recurse -Filter ui_preview.exe | Select-Object -First 1).FullName
-          foreach ($s in 0, 4, 5, 9, 11, 13, 14, 15, 21, 24) {
+          foreach ($s in 0, 4, 5, 9, 11, 13, 14, 15, 21, 22, 23, 24, 26) {
             & $exe none out/previews/hud-$s.png 1920 1080 $s
             if ($LASTEXITCODE) { throw "preview $s failed" }
           }
