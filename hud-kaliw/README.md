@@ -11,6 +11,7 @@ Patches sobre o cliente oficial do [VI:MP](https://github.com/VI-MP/VI-MP) 0.3.9
 - `0009-tela-de-entrada.patch`: a tela de entrar num servidor (conectando, baixando recursos, iniciando, recusado) cobre a imagem inteira no visual da tela de preparacao dos shaders do jogo (fonte Archivo), em portugues, com a contagem dos arquivos. Ela fica ate o jogador estar no ponto de entrada, no lugar da imagem preta do 0006.
 - `0010-mods-desligados.patch`: um mod que o jogo desligou para entrar no servidor continua no processo, mas nada dele roda. O jogo diz os nomes (`KALIW_MODS_ASIDE`), e o cliente informa esses arquivos ao servidor como presentes, e nao como carregados. Um mod ligado continua informado como carregado.
 - `0011-controle-nas-paginas.patch`: as telas do servidor (`GetGamepadButtons`, `GetGamepadAxes`) recebem o controle como o jogo o le, tambem um DualSense, que nao e do tipo que o ViceHook enxerga. Enquanto uma tela tem o teclado, o controle inteiro fica com ela; com `SetGameKeyboardBlocked`, so as setas, A e B.
+- `0012-menu-de-pausa.patch`: com o cliente dentro do jogo, o menu de pausa deixa de ter um segundo "Sair do jogo" (o do proprio jogo fica), e o portugues inteiro diz "Desconectar", nao "Desligar".
 
 ## Compilar
 
