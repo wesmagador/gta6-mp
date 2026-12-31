@@ -52,6 +52,8 @@ jobs:
           if ($LASTEXITCODE) { throw 'the patch of the pad in the pages does not apply' }
           git -C vimp apply --whitespace=nowarn ../hud-kaliw/0012-menu-de-pausa.patch
           if ($LASTEXITCODE) { throw 'the patch of the pause menu does not apply' }
+          git -C vimp apply --whitespace=nowarn ../hud-kaliw/0013-sem-pagina-de-entrada.patch
+          if ($LASTEXITCODE) { throw 'the patch of the late loading page does not apply' }
       - name: Fetch libopus and V8
         working-directory: vimp
         run: |

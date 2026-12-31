@@ -1,0 +1,28 @@
+diff --git a/client/scripts.cpp b/client/scripts.cpp
+index 29972844..4af20295 100644
+--- a/client/scripts.cpp
++++ b/client/scripts.cpp
+@@ -4077,8 +4077,8 @@ bool startResource(const std::string& name, const std::vector<std::string>& scri
+     // Its page first (the prelude asks whether there is one), so that what its scripts send it waits in line.
+     {
+         auto& files = g_files[name];
+-        // The server's loading screen: the page the launcher brought stays (it is the same resource); without it, the
+-        // page shows now, unless it was already closed in this game.
++        // The server's loading screen: the page the launcher brought stays (it is the same resource); without it,
++        // the game's own screen of joining is what shows.
+         bool lsShown = false;
+         auto ls = files.find(kLoadscreenFile);
+         if (ls != files.end()) {
+@@ -4091,8 +4091,10 @@ bool startResource(const std::string& name, const std::vector<std::string>& scri
+                 lsShown = true;
+                 logLine("loadscreen: " + name + " started; its page stays");
+             } else if (!g_ls.up && !g_ls.done) {
+-                openLoadscreen(name, page, files, manual, std::string(), "as its resource started (no folder from the launcher)");
+-                lsShown = true;
++                // Kaliw, 2026-12-31: the game's own screen of joining has been there since the server was chosen. A page that comes only now, with most
++                // of the way gone, would take its place for a moment and give it back.
++                g_ls.done = true;
++                logLine("loadscreen: " + name + ": not shown, the game's own screen of joining is");
+             }
+         }
+         auto pg = files.find(kUiPageFile);
