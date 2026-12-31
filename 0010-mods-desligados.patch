@@ -1,0 +1,56 @@
+diff --git a/client/integrity.h b/client/integrity.h
+index 1125544..37487dc 100644
+--- a/client/integrity.h
++++ b/client/integrity.h
+@@ -123,6 +123,11 @@ inline std::string layerRoot(const std::string& exeDir) {
+     return up(root).empty() ? exeDir : root;  // "c:\" has nothing above it: not a layer's folder
+ }
+ 
++// `name` is one of `list` (a;b;c), all in small letters.
++inline bool listed(const std::string& list, const std::string& name) {
++    return !name.empty() && (';' + list + ';').find(';' + name + ';') != std::string::npos;
++}
++
+ // The folders that are the layer's own (each by normDir): its folder, with everything under it, and where it keeps
+ // the game images it prepares, which it loads as DLLs (`larp-image-<hash>.dll` in `<cache>\images`). The cache is
+ // the one its variable names (`LARP_CACHE_DIR`..., which the launcher always sets), and where each layer keeps it
+@@ -316,7 +321,9 @@ public:
+                 File& f = found[low];
+                 if (f.name.empty()) fill(f, path, low);
+                 f.place = place;
+-                f.flags |= kLoaded;
++                // GTA6 Kaliw: a mod put to sleep for this server is still in the process, but nothing of it runs. It is said like one that
++                // only lies in the folder.
++                if (!asleep(utf8(low))) f.flags |= kLoaded;
+             }
+             CloseHandle(snap);
+         }
+@@ -330,6 +337,15 @@ public:
+ private:
+     std::map<std::wstring, Seen> seen_;
+ 
++    // `low` is a path in small letters. The game says the names (GTA6 Kaliw, KALIW_MODS_ASIDE: a;b;c), and takes them back once they run again.
++    static bool asleep(const std::string& low) {
++        std::wstring value(32768, 0);
++        const DWORD got = GetEnvironmentVariableW(L"KALIW_MODS_ASIDE", value.data(), static_cast<DWORD>(value.size()));
++        if (got == 0 || got >= value.size()) return false;
++        value.resize(got);
++        return listed(utf8(lowerW(value)), baseName(low));
++    }
++
+     void fill(File& f, const std::wstring& path, const std::wstring& low) {
+         f.name = baseName(utf8(low));
+         WIN32_FILE_ATTRIBUTE_DATA at{};
+diff --git a/client/integrity_test.cpp b/client/integrity_test.cpp
+index 4bf6ab9..a8c04f6 100644
+--- a/client/integrity_test.cpp
++++ b/client/integrity_test.cpp
+@@ -50,6 +50,8 @@ int main() {
+         check(placeOf("d:\\x.dll", "", {}, "") == kPlaceOther, "no folders known: elsewhere");
+         check(program("trainer.asi") && program("a.dll") && program("x.exe") && !program("vimp.ini") && !program("vimp.log") && !program(".dll"),
+               "programs by their ending");
++        check(listed("a.dll;menu.asi", "menu.asi") && listed("menu.asi", "menu.asi") && !listed("a.dll;menu.asi", "enu.asi") && !listed("", "") && !listed("a.dll", ""),
++              "a mod that sleeps is one of the names the game says");
+         check(baseName("c:\\a\\b.dll") == "b.dll" && baseName("b.dll") == "b.dll", "the name without its folder");
+     }
+     {
