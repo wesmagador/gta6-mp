@@ -35,6 +35,15 @@ h1 { font-size: 2.1em; font-weight: 800; line-height: 1.1; letter-spacing: -.01e
 #espera { position: absolute; right: 4vw; top: 5vh; display: flex; align-items: center; gap: .7em; padding: .6em 1em; background: rgba(18, 12, 28, .8); }
 #espera i { width: 1em; height: 1em; border: 2px solid #ff5fa2; border-right-color: transparent; border-radius: 50%; animation: roda .8s linear infinite; }
 @keyframes roda { to { transform: rotate(1turn); } }
+#tela .controle, #tela.pad .teclas { display: none; }
+#tela.pad .controle { display: flex; }
+#capa { position: fixed; inset: 0; z-index: 9; display: flex; align-items: flex-end; padding: 0 0 9vh 4vw; background: #0c0814; transition: opacity .45s; }
+#capa.sai { opacity: 0; pointer-events: none; }
+#capa p { color: #ff8fc0; font-weight: 600; }
+#capa h2 { font-size: 2.1em; font-weight: 800; line-height: 1.2; }
+#capa i { display: block; width: 26em; max-width: 60vw; height: 3px; margin-top: 1em; background: linear-gradient(90deg, transparent, #ff5fa2, transparent) 0 0 / 40% 100% no-repeat rgba(255, 255, 255, .16); animation: anda 1.6s linear infinite; }
+@keyframes anda { from { background-position: -70% 0; } to { background-position: 170% 0; } }
+#ponto { position: fixed; left: 50%; bottom: 14vh; transform: translateX(-50%); padding: .7em 1.2em; font-size: 1.1em; background: rgba(18, 12, 28, .82); }
 footer { position: absolute; left: 4vw; bottom: 2.6vh; display: flex; flex-wrap: wrap; gap: .4em 1.3em; font-size: .84em; color: #d8d0df; text-shadow: 0 1px 3px #000; pointer-events: none; }
 kbd { font: inherit; font-weight: 600; padding: .05em .45em; margin-right: .2em; border: 1px solid rgba(255, 255, 255, .45); border-radius: 3px; background: rgba(18, 12, 28, .7); }
-@media (prefers-reduced-motion: reduce) { #espera i { animation-duration: 3s; } }
+@media (prefers-reduced-motion: reduce) { #capa i { animation: none; } #espera i { animation-duration: 3s; } }

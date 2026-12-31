@@ -6,12 +6,20 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div id="capa">
+    <div>
+      <p>Modo online</p>
+      <h2 id="capa-texto">Preparando o modo online</h2>
+      <i></i>
+    </div>
+  </div>
+  <div id="ponto" class="some"><kbd>E</kbd> ou <kbd>&#9654;</kbd> no controle: mudar o personagem</div>
   <div id="tela" class="some">
     <div id="palco"></div>
     <section id="painel">
       <header>
         <p>Modo online</p>
-        <h1>Crie seu personagem</h1>
+        <h1 id="titulo">Crie seu personagem</h1>
       </header>
       <nav id="passos"></nav>
       <div id="linhas"></div>
@@ -22,13 +30,20 @@
       </div>
     </section>
     <div id="espera" class="some"><i></i>Aplicando no personagem</div>
-    <footer>
+    <footer class="teclas">
       <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> Linha</span>
       <span><kbd>&larr;</kbd><kbd>&rarr;</kbd> Mudar</span>
       <span><kbd>Enter</kbd> Continuar</span>
       <span><kbd>Backspace</kbd> Voltar</span>
       <span><kbd>Q</kbd><kbd>E</kbd> ou arraste: girar</span>
       <span>Roda do mouse: aproximar</span>
+    </footer>
+    <footer class="controle">
+      <span><kbd>L</kbd> ou direcional: escolher e mudar</span>
+      <span><kbd>&#10005; / A</kbd> Continuar</span>
+      <span><kbd>&#9675; / B</kbd> Voltar</span>
+      <span><kbd>L1 / LB</kbd><kbd>R1 / RB</kbd> Etapa</span>
+      <span><kbd>R</kbd> Girar e aproximar</span>
     </footer>
   </div>
   <script src="app.js"></script>

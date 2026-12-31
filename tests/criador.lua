@@ -2,7 +2,7 @@
 local RES = 'server/resources/'
 local agora = 0
 local threads, handlers = {}, { sv = {}, cl = {} }
-local S = { kvp = {}, bucket = {}, dropped = {}, prints = {}, state = { ['vimp-criador'] = 'started' }, lic = 'license:abc', cur = nil }
+local S = { kvp = {}, bucket = {}, dropped = {}, prints = {}, state = { ['vimp-criador'] = 'started', ['vimp-online'] = 'started' }, lic = 'license:abc', cur = nil }
 -- O jogo: modelo, o que veste, e o que ele aceita.
 local G = { model = 0x6B13B6B43F959856, outfit = {}, state = 0, refsState = 0, dead = false, sem = {}, rolls = 0, focus = false, nui = nil,
             pos = { x = 10.0, y = 20.0, z = 3.0 }, freeze = false, shape = nil, quebrado = false }
@@ -90,11 +90,14 @@ local function cl(res, files)
   env.FreezeEntityPosition = function(_, f) G.freeze = f end
   env.SetEntityInvincible = function(_, f) G.inv = f end
   env.TriggerServerEvent = function(n, ...) fire('sv', n, 1, ...) end
-  env.SendNUIMessage = function(m) if res == 'vimp-criador' then G.nui = m end end
+  env.SendNUIMessage = function(m) if res ~= 'vimp-criador' then return end if m.type == 'capa' then G.capa = m.on elseif m.type == 'ponto' then G.perto = m.on else G.nui = m end end
   env.SetNuiFocus = function(f) G.focus = f end
   env.SetNuiFocusKeepInput = function() end
   env.RegisterNUICallback = function(_, f) G.cb = f end
   env.GetGamepadButtons = function() return G.pad end
+  env.GetGamepadAxes = function() if G.pad then return table.unpack(G.axes or { 0, 0, 0, 0 }) end end
+  env.CreateWorldMarker = function() G.marca = (G.marca or 0) + 1 return G.marca end
+  env.DeleteWorldMarker = function() G.marca = G.marca - 1 return true end
   env.SetPlayerModel = function(_, m) if G.state == 1 then return false end G.state, G.next, G.doneAt = 1, math.tointeger(tonumber(m)), agora + 600 return true end
   env.GetPlayerModelChangeState = function() return G.state end
   env.GetPlayerOutfit = function() return copy(G.seen or G.outfit) end
@@ -149,11 +152,11 @@ local function erros() for _, p in ipairs(S.prints) do assert(not p:find('attemp
 
 local function liga()
   threads, handlers = {}, { sv = {}, cl = {} }
-  sv('vimp-criador', { 'vimp-criador/shared/rostos.lua', 'vimp-criador/shared/corpo.lua', 'vimp-criador/server/main.lua' })
+  sv('vimp-criador', { 'vimp-criador/shared/rostos.lua', 'vimp-criador/shared/corpo.lua', 'vimp-criador/server/ponto.lua', 'vimp-criador/server/main.lua' })
   sv('vimp-online', { 'vimp-online/server/main.lua' })
 end
 local function entra()
-  G.nui = nil
+  G.nui, G.capa = nil, true
   cl('vimp-criador', { 'vimp-criador/shared/rostos.lua', 'vimp-criador/shared/corpo.lua', 'vimp-criador/client/catalogo.lua', 'vimp-criador/client/main.lua' })
   return cl('vimp-online', { 'vimp-online/client/main.lua' })
 end
@@ -161,10 +164,16 @@ end
 -- Quem ja jogava antes disto, com dinheiro e lugar guardados, cria o seu.
 S.j0 = { name = 'P1', cash = 777, rp = 0, level = 3, garage = {}, stats = {}, char = { x = 500.0, y = 600.0, z = 5.0, h = 90, health = 150, model = '0x6B13B6B43F959856', clothes = { { 9, 9 } }, weapons = { 55 } } }
 S.kvp['perfil:license:abc'], S.kvp['vimp_online_moved_v2'] = 'j0', '1'
-liga() entra() run(12000)
-assert(G.nui and G.nui.type == 'tela', 'a criacao nao abriu') assert(G.focus and G.freeze and G.inv and G.cam and G.render)
+liga() entra() run(5000) assert(G.capa and G.focus and not G.nui, 'coberto ate a criacao') run(9000)
+assert(not G.capa, 'a capa sai') assert(G.nui and G.nui.type == 'tela', 'a criacao nao abriu') assert(G.focus and G.freeze and G.inv and G.cam and G.render)
 eq(S.bucket[1], 5001, 'dimensao') assert(not perfil().char.criado) run(6000)
 eq(G.model, math.tointeger(tonumber('0xB46A7A512AEC747B')), 'primeiro rosto')
+-- Pelo controle: as setas, o analogico (que repete enquanto seguro), as etapas e girar. O que ja vinha apertado nao conta.
+local function pad(b, ms, x, y) G.pad, G.axes = b, { x or 0, y or 0, 0, 0 } run(ms or 100) G.pad, G.axes = 0, nil run(100) end
+G.pad = 0 run(100) assert(not G.nui.pad) pad(0x0002) eq(G.nui.sel, 2, 'seta') assert(G.nui.pad, 'mostra os botoes') pad(0, 100, 0, 1.0) eq(G.nui.sel, 1, 'analogico')
+pad(0, 100, 0.2, -0.3) eq(G.nui.sel, 1, 'solto') pad(0x0200) eq(G.nui.passo, 2, 'R1') vai('altura') assert(not G.nui.pad, 'teclado') pad(0, 1000, 1.0) assert(linha('altura').v >= 104, 'segurar repete')
+pad(0x0004, 1200) eq(linha('altura').v >= 95, true) vai('altura') while linha('altura').v < 100 do op('dir') end while linha('altura').v > 100 do op('esq') end
+pad(0x2000) eq(G.nui.passo, 1, 'circulo volta') pad(0x1000) eq(G.nui.passo, 2, 'X continua') pad(0x0100) eq(G.nui.passo, 1, 'L1') G.pad = nil run(100)
 -- Rosto, variacao e volta a variacao vista: o mesmo rosto.
 vai('rosto') op('dir') run(9000) local primeiro = cabeca()
 vai('variacao') op('dir') run(12000) assert(cabeca() ~= primeiro, 'variacao nova') op('esq') run(6000) eq(cabeca(), primeiro, 'a mesma pessoa')
@@ -179,20 +188,29 @@ op('passo', 4) vai('cima') op('dir') run(6000) eq(linha('cima').valor, cat.Catal
 for _, p in ipairs(cat.Catalogo.f.cabelo) do G.sem[p[1]] = true end
 op('passo', 3) assert(not linha('barba') and not linha('maquiagem')) vai('cabelo') op('dir') run(6000) assert(not linha('cabelo'), 'cabelo some') assert(G.nui.ajuda:find('Corte'))
 -- O menu B nao fecha nem confirma nada; confirmar grava.
-op('passo', 5) vai('criar') local cara, modelo = cabeca(), G.model op('ok') run(15000)
+op('passo', 5) vai('criar') local cara, modelo = cabeca(), G.model op('ok') run(1800) assert(G.nui.type == 'fecha' and G.capa and G.focus, 'coberto ate chegar') run(13200) assert(not G.capa)
 assert(G.nui.type == 'fecha' and not G.focus and not G.freeze and not G.inv and not G.render) eq(S.bucket[1], 0, 'volta ao mundo')
 local p = perfil() assert(p.char.criado, 'nao gravou') eq(p.cash, 777, 'dinheiro') eq(p.char.criado.fixas[1][1], cara, 'o rosto') eq(p.char.criado.corpo.altura, 102)
 eq(math.tointeger(tonumber(p.char.model)), modelo) run(8000) eq(G.pos.x, 500.0, 'volta para onde estava') eq(G.gave, 55, 'armas')
 -- Criado: nao cria outra vez, nem troca de rosto ou modelo pelo que o jogo diz.
 fire('sv', 'vimp_criador:criar', 1, { sexo = 'm', rosto = 1, corpo = {}, pecas = { { 1, 1, HEAD } } }) fire('sv', 'vimp_online:look', 1, { { 666, 0, HEAD }, { 77, 0, TS } }, {}) run(1000)
 fire('sv', 'playerDropped', 1) run(100) p = perfil() eq(p.char.criado.fixas[1][1], cara) eq(p.char.clothes[1][1], cara, 'rosto na roupa') eq(#p.char.clothes, 2) eq(p.char.clothes[2][1], 77, 'roupa muda')
--- Volta outro dia: sem criacao, com o mesmo corpo.
-G.model = 0x6B13B6B43F959856 roll(G.model) G.shape, G.scale = nil, nil liga() entra() run(25000)
+-- Volta outro dia: sem criacao, com o mesmo corpo, e coberto ate ele estar pronto.
+G.model = 0x6B13B6B43F959856 roll(G.model) G.shape, G.scale = nil, nil liga() entra() run(6000) assert(G.capa) run(19000) assert(not G.capa and not G.focus)
 eq(G.nui and G.nui.type, nil, 'nao abre de novo') eq(G.model, modelo, 'modelo') eq(cabeca(), cara, 'mesmo rosto') eq(G.scale, 1.02, 'medidas')
 -- Morreu e o jogo devolveu o corpo dele: o personagem volta, e a roupa do outro nao foi guardada.
 run(12000) local antes = perfil().char.clothes G.dead = true G.model = 0x6B13B6B43F959856 roll(G.model) run(3000) G.dead = false run(30000) eq(G.model, modelo, 'depois de morrer') eq(cabeca(), cara)
 fire('sv', 'playerDropped', 1) run(100) eq(math.tointeger(tonumber(perfil().char.model)), modelo) eq(perfil().char.clothes[1][1], cara)
--- Refazer: so um admin.
+-- No ponto do mapa: so la, a pe; cancelar deixa tudo como estava, salvar troca.
+liga() entra() run(25000) local P = { x = -4081.6, y = -2340.6, z = 26.6 } run(2000) assert(not G.perto) fire('sv', 'vimp_criador:mudar', 1) run(500) assert(not G.focus, 'longe do ponto')
+G.pos = { x = P.x + 0.5, y = P.y, z = P.z } run(1000) assert(G.perto and G.marca == 1, 'circulo') G.pad = 0 run(200) G.pad = 0x0008 run(300) G.pad = nil run(1000)
+assert(G.nui.type == 'tela' and G.nui.titulo:find('Mude') and G.focus and not G.capa) eq(S.bucket[1], 5001) eq(G.model, modelo) eq(cabeca(), cara, 'comeca pelo dele') op('passo', 2) eq(linha('altura').v, 102, 'as medidas dele')
+op('passo', 1) vai('variacao') op('dir') run(12000) assert(cabeca() ~= cara) vai('sair') eq(linha('sair').nome, 'Cancelar e ficar como estava') op('ok') run(100) assert(G.capa) run(12000)
+assert(not S.dropped[1] and not G.capa and not G.focus and G.nui.type == 'fecha') eq(S.bucket[1], 0) eq(cabeca(), cara, 'volta o rosto') eq(perfil().char.criado.fixas[1][1], cara)
+run(4000) ENTRA.mudarpersonagem() run(1000) eq(G.nui.type, 'tela', 'de novo, pelo teclado') vai('variacao') op('dir') run(12000) cara = cabeca() op('passo', 5) vai('criar') op('ok') run(15000)
+eq(perfil().char.criado.fixas[1][1], cara, 'trocou') eq(cabeca(), cara) eq(perfil().cash, 777) assert(not G.focus and not G.capa) eq(G.pos.x, P.x + 0.5, 'fica no ponto') modelo = G.model
+fire('sv', 'playerDropped', 1) run(100)
+-- Refazer do zero: so um admin.
 liga() entra() run(20000) ENTRA.refazerpersonagem(1, { '1' }) run(500) assert(perfil().char.criado) S.admin = true ENTRA.refazerpersonagem(1, { '1' }) run(9000)
 assert(not perfil().char.criado and G.nui.type == 'tela', 'refaz') op('passo', 1) vai('sair') op('ok') run(200) assert(S.dropped[1], 'sair') S.dropped = {}
 -- Um pedido torto nao grava; um jogo que nao troca de corpo nao prende ninguem.

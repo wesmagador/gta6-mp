@@ -336,15 +336,16 @@ if type(exports) == 'table' or type(exports) == 'function' then
     pcall(exports, 'AddReward', addReward)
 end
 
--- O personagem que o jogador criou (vimp-criador) e dele para sempre: modelo, rosto e medidas nao mudam mais.
+-- O personagem que o jogador criou (vimp-criador): modelo, rosto e medidas so mudam por la.
 local function criadoDe(char)
     return type(char) == 'table' and type(char.criado) == 'table' and char.criado or nil
 end
 
-local function devolve(src)
+-- `inteiro`: o rosto pode nao ser mais o dele, mesmo com o modelo certo (desistiu de mudar).
+local function devolve(src, inteiro)
     local p = ensureProfile(src)
     local char = type(p.char) == 'table' and p.char or false
-    TriggerClientEvent('vimp_online:character', src, char)
+    TriggerClientEvent('vimp_online:character', src, char, inteiro == true)
     local criado = criadoDe(char)
     if criado then TriggerEvent('vimp_criador:tem', src, criado) end
 end
@@ -359,11 +360,11 @@ local function entra(src)
 end
 
 -- Do vimp-criador, que ja conferiu a escolha.
-AddEventHandler('vimp_online:criado', function(src, criado, pecas)
+AddEventHandler('vimp_online:criado', function(src, criado, pecas, mudou)
     if not GetPlayerName(src) then return end
     local p, id = ensureProfile(src)
     if type(p.char) ~= 'table' then p.char = {} end
-    if criadoDe(p.char) then return devolve(src) end
+    if criadoDe(p.char) and not mudou then return devolve(src) end
     p.char.criado, p.char.model, p.char.clothes = criado, criado.modelo, pecas
     saveProfile(id)
     if p.guest then tell(src, 'Sem conta de licenca, este personagem vale so ate voce sair.') end
@@ -372,7 +373,15 @@ end)
 
 -- A criacao nao abriu: joga como esta, e ela volta na proxima entrada.
 AddEventHandler('vimp_online:semCriacao', function(src)
-    if GetPlayerName(src) then devolve(src) end
+    if GetPlayerName(src) then devolve(src, true) end
+end)
+
+-- O vimp-criador reiniciou com este jogador ja no mundo.
+AddEventHandler('vimp_online:quem', function(src)
+    if not restored[src] or not GetPlayerName(src) then return end
+    local criado = criadoDe(ensureProfile(src).char)
+    if criado then TriggerEvent('vimp_criador:tem', src, criado) end
+    TriggerClientEvent('vimp_criador:chegou', src)
 end)
 
 -- Um admin mandou refazer.
@@ -432,6 +441,14 @@ end
 RegisterNetEvent('vimp_online:restored', function()
     local src = tonumber(source)
     if src and src > 0 then restored[src] = true end
+end)
+
+-- Vai mudar o personagem (vimp-criador): fica guardado como esta, e nada do que ele experimentar vale ate salvar.
+AddEventHandler('vimp_online:mudando', function(src)
+    sample(src)
+    saveProfile(idBySrc[src])
+    restored[src] = nil
+    TriggerClientEvent('vimp_online:solta', src)
 end)
 
 local function hashes(list, most, read)

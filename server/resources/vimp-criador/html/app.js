@@ -3,6 +3,16 @@
   const tela = el('tela'), linhas = el('linhas'), passos = el('passos'), palco = el('palco');
   let aberta = false, atual = null, audio = null;
 
+  // A capa: a pagina nasce coberta, e o script do jogo diz a cada segundo que ela fica. Se ele calar, a pagina se descobre sozinha.
+  const capa = el('capa');
+  let ouviu = Date.now() + 15000;
+  const cobre = (sim, texto) => {
+    capa.classList.toggle('sai', !sim);
+    if (texto) el('capa-texto').textContent = texto;
+    ouviu = Date.now();
+  };
+  setInterval(() => { if (!capa.classList.contains('sai') && Date.now() - ouviu > 10000) cobre(false); }, 1000);
+
   const manda = (op, a) => fetch('https://vimp-criador/acao', {
     method: 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify({ op, a }),
   }).catch(() => {});
@@ -60,6 +70,8 @@
       n.onclick = () => manda('linha', i);
       return n;
     }));
+    if (d.titulo) el('titulo').textContent = d.titulo;
+    tela.classList.toggle('pad', !!d.pad);
     el('ajuda').textContent = d.ajuda;
     el('ajuda').classList.toggle('alerta', !!d.alerta);
     el('espera').classList.toggle('some', !d.ocupado);
@@ -73,6 +85,8 @@
   window.addEventListener('message', (ev) => {
     const d = ev.data || {};
     if (d.type === 'tela') desenha(d);
+    else if (d.type === 'capa') cobre(!!d.on, d.texto);
+    else if (d.type === 'ponto') el('ponto').classList.toggle('some', !d.on);
     else if (d.type === 'fecha') { aberta = false; tela.classList.add('some'); }
   });
 

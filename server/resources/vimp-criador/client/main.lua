@@ -1,9 +1,12 @@
--- vimp-criador (client): a tela de criacao do personagem, na primeira entrada no servidor.
+-- vimp-criador (client): a tela de criacao do personagem, na primeira entrada no servidor, e depois no ponto do mapa (Ponto).
+-- Uma capa cobre o jogo desde a entrada ate a criacao, ou o personagem de quem ja tem o seu, estar na tela.
 -- O jogador fica parado e sozinho na sua dimensao, com uma camera na frente dele; cada escolha aparece no proprio corpo.
--- Teclado e mouse pela pagina (html/app.js), controle por aqui. Nada e salvo antes de confirmar.
+-- Teclado e mouse pela pagina (html/app.js), controle por aqui (botoes como os do Xbox: no DualSense A e o X, B o circulo). Nada e salvo antes de confirmar.
 -- Tambem poe em cada jogador as medidas do corpo que o servidor manda: so aparecem em quem as poe.
 
-local PAD = { cima = 0x0001, baixo = 0x0002, esq = 0x0004, dir = 0x0008, lb = 0x0100, rb = 0x0200, ok = 0x1000, volta = 0x2000 }
+local PAD = { cima = 0x0001, baixo = 0x0002, esq = 0x0004, dir = 0x0008, antes = 0x0100, depois = 0x0200, ok = 0x1000, volta = 0x2000 }
+local REPETE_APOS, REPETE_CADA = 400, 120 -- ms segurando
+local FOLGA = 0.25                        -- o que um analogico solto ainda marca
 local MAX_FALHAS = 10 -- pecas seguidas que este corpo nao aceita, ate desistir da linha
 local GRUPOS = { jovem = 'Jovem', adulto = 'Adulto', maduro = 'Maduro', forte = 'Corpo grande', historia = 'Da história' }
 
@@ -44,6 +47,7 @@ local fila = {}  -- trabalhos a fazer no jogo, por nome: o mais novo de cada nom
 local ocupado, aviso = false, nil
 local giro, zoom = 0.0, 0.0
 local corpos = {} -- [id no servidor] = medidas
+local peloPad = false -- o ultimo comando veio do controle: a tela mostra os botoes dele
 
 local function nui(m) pcall(SendNUIMessage, m) end
 
@@ -144,6 +148,22 @@ local function novaEscolha()
     }
 end
 
+-- Quem ja tem o seu comeca por ele, vestido como esta.
+local function escolhaDe(criado)
+    local n = novaEscolha()
+    local lista = Rostos[criado.sexo]
+    if not lista then return n end
+    local i = math.tointeger(tonumber(criado.rosto)) or 1
+    for k, r in ipairs(lista) do if r[3] == criado.modelo then i = k end end
+    n.sexo, n.rosto[criado.sexo] = criado.sexo, lista[i] and i or 1
+    for id in pairs(n.corpo[n.sexo]) do n.corpo[n.sexo][id] = math.tointeger(tonumber((criado.corpo or {})[id])) or n.corpo[n.sexo][id] end
+    if GetEntityModel(PlayerPedId()) == math.tointeger(tonumber(criado.modelo)) and lista[i] and lista[i][3] == criado.modelo then
+        n.base = veste()
+        n.caras[criado.modelo] = { lista = { { refs = criado.refs, pecas = n.base, vestido = true } }, i = 1 }
+    end
+    return n
+end
+
 local function rostoAtual() return Rostos[e.sexo][e.rosto[e.sexo]] end
 local function chaveAtual() return rostoAtual()[3] end
 local function caras()
@@ -209,7 +229,8 @@ local function fazRosto(nova)
     end
     local cara = not nova and c.lista[c.i]
     if cara then
-        if not poeRefs(cara.refs) then
+        local veio = poeRefs(cara.refs)
+        if not veio or cara.vestido then
             local itens, variantes = {}, {}
             for i, p in ipairs(cara.pecas) do itens[i], variantes[i] = p[1], p[2] end
             espera(8000, function() return (SetPlayerOutfit(itens, variantes)) end)
@@ -349,20 +370,24 @@ local function mostraLinha(id)
         local c = caras()
         return { id = id, tipo = 'opcao', nome = 'Variação', valor = 'Pessoa ' .. c.i, conta = c.i .. '/' .. math.max(1, #c.lista) }
     end
-    if id == 'criar' then return { id = id, tipo = 'acao', nome = 'Criar este personagem', forte = true } end
+    if id == 'criar' then return { id = id, tipo = 'acao', nome = e.mudando and 'Salvar as mudanças' or 'Criar este personagem', forte = true } end
     if id == 'rever' then return { id = id, tipo = 'acao', nome = 'Voltar e mudar algo' } end
-    if id == 'sair' then return { id = id, tipo = 'acao', nome = 'Sair do servidor' } end
+    if id == 'sair' then return { id = id, tipo = 'acao', nome = e.mudando and 'Cancelar e ficar como estava' or 'Sair do servidor' } end
 end
 
 local AJUDA = {
     sexo = 'Muda os rostos, as medidas e as roupas da lista.',
-    rosto = 'Cada número é um tipo de pessoa. Depois de criado, o rosto não muda mais.',
+    rosto = 'Cada número é um tipo de pessoa.',
     variacao = 'Para a direita, o jogo sorteia outra pessoa do mesmo tipo. Para a esquerda, você volta às que já viu.',
     sair = 'Sai sem criar. Na próxima entrada a criação abre de novo.',
     altura = 'Todos no servidor veem a sua altura e as suas medidas.',
     cabelo = 'Os nomes são os do jogo, em inglês.',
     cor = 'Vale para os cortes desta lista. O cabelo com que o rosto veio pode não mudar de cor.',
-    criar = 'O personagem fica salvo no servidor e NÃO pode ser trocado depois. A roupa você troca quando quiser.',
+    criar = 'O personagem fica salvo no servidor. Para mudar depois, vá até o ponto Mudar personagem no mapa.',
+}
+local AJUDA_MUDANDO = {
+    sair = 'Nada muda: você volta com o personagem que tinha.',
+    criar = 'Troca o personagem salvo por este.',
 }
 
 desenha = function(som)
@@ -374,7 +399,8 @@ desenha = function(som)
     for i, p in ipairs(PASSOS) do passos[i] = p.nome end
     nui({
         type = 'tela', passos = passos, passo = passo, linhas = linhas, sel = sel, som = som, ocupado = ocupado or next(fila) ~= nil,
-        ajuda = aviso or AJUDA[ids[sel]] or '', alerta = aviso ~= nil or ids[sel] == 'criar',
+        ajuda = aviso or (e.mudando and AJUDA_MUDANDO[ids[sel]]) or AJUDA[ids[sel]] or '', alerta = aviso ~= nil or ids[sel] == 'criar',
+        titulo = e.mudando and 'Mude seu personagem' or 'Crie seu personagem', pad = peloPad,
     })
 end
 
@@ -474,8 +500,50 @@ end
 
 RegisterNUICallback('acao', function(d, cb)
     pcall(cb, { ok = true })
-    if type(d) == 'table' then acao(d.op, d.a) end
+    if type(d) ~= 'table' then return end
+    if d.op ~= 'gira' and d.op ~= 'zoom' then peloPad = false end
+    acao(d.op, d.a)
 end)
+
+-- O controle ---------------------------------------------------------------------------------------------------
+
+local function eixo(v) v = tonumber(v) or 0.0 return math.abs(v) > FOLGA and v or 0.0 end
+
+-- Cada quadro com a tela aberta. `p`: o que estava apertado antes, e desde quando.
+local function controle(p)
+    local b = GetGamepadButtons and GetGamepadButtons()
+    if not b then p.antes, p.op = nil, nil return end -- (sem controle, ou o jogo nao esta na frente)
+    local lx, ly, rx, ry = 0.0, 0.0, 0.0, 0.0
+    if GetGamepadAxes then
+        local x, y, x2, y2 = GetGamepadAxes()
+        lx, ly, rx, ry = eixo(x), eixo(y), eixo(x2), eixo(y2)
+    end
+    -- O analogico esquerdo e as setas; solto a menos do que o que o apertou, para nao tremer no limite.
+    local mais, op = p.op and 0.4 or 0.6, nil
+    if math.abs(ly) >= math.abs(lx) then op = ly > mais and 'cima' or ly < -mais and 'baixo' or nil
+    else op = lx > mais and 'dir' or lx < -mais and 'esq' or nil end
+    for _, o in ipairs({ 'cima', 'baixo', 'esq', 'dir' }) do if b & PAD[o] ~= 0 then op = o end end
+    local agora, antes = GetGameTimer(), p.antes
+    p.antes = b
+    -- (O que ja vinha apertado quando a tela abriu nao conta.)
+    if not antes then p.op, p.quando = op, math.huge return end
+    if op ~= p.op then
+        p.op, p.quando = op, agora + REPETE_APOS
+        if op then peloPad = true acao(op) end
+    elseif op and agora >= p.quando then
+        p.quando = agora + REPETE_CADA
+        acao(op)
+    end
+    local novos = b & ~antes
+    if novos ~= 0 and not peloPad then peloPad = true desenha() end
+    if novos & PAD.ok ~= 0 then acao('ok') end
+    if novos & PAD.volta ~= 0 then acao('volta') end
+    if novos & PAD.antes ~= 0 then acao('passo', passo - 1) end
+    if novos & PAD.depois ~= 0 then acao('passo', passo + 1) end
+    local quadro = math.min(0.1, (GetFrameTime and GetFrameTime()) or 0.016)
+    if rx ~= 0.0 then acao('gira', rx * 160.0 * quadro) end
+    if ry ~= 0.0 then acao('zoom', ry * 1.5 * quadro) end
+end
 
 -- Camera -------------------------------------------------------------------------------------------------------
 
@@ -513,26 +581,76 @@ local function camera()
     DestroyCam(cam, false)
 end
 
+-- A capa -------------------------------------------------------------------------------------------------------
+
+-- Cobre o jogo inteiro: na entrada ninguem ve a historia nem o corpo de outro. A pagina ja nasce coberta; se este script parar, ela se descobre.
+local capa = { texto = 'Preparando o modo online', ate = GetGameTimer() + 120000 }
+
+local function tiraCapa()
+    if not capa then return end
+    capa = nil
+    nui({ type = 'capa', on = false })
+    if not aberto then pcall(SetNuiFocus, false, false) end
+end
+
+local function poeCapa(texto, ms)
+    local nova = capa == nil
+    capa = { texto = texto, ate = GetGameTimer() + ms }
+    nui({ type = 'capa', on = true, texto = texto })
+    if nova and not aberto then pcall(SetNuiFocus, true, false) end
+end
+
+CreateThread(function()
+    -- (Com o teclado na pagina, ninguem anda nem abre menu por baixo dela.)
+    pcall(SetNuiFocusKeepInput, false)
+    if not aberto then pcall(SetNuiFocus, true, false) end
+    local visto = false
+    while true do
+        if capa then
+            if not visto and PlayerPedId() ~= 0 and not GetIsLoadingScreenActive() and IsScreenFadedIn() then
+                visto = true
+                if not aberto then capa.ate = math.min(capa.ate, GetGameTimer() + 45000) end
+            end
+            if GetGameTimer() >= capa.ate then
+                print('[criador] a capa saiu pelo tempo: ' .. capa.texto)
+                tiraCapa()
+            else
+                nui({ type = 'capa', on = true, texto = capa.texto })
+            end
+        end
+        Wait(1000)
+    end
+end)
+
+local pronto = false -- o jogador esta no mundo
+
+-- O personagem esta no lugar dele (vimp-online), ou nao ha nada a esperar.
+RegisterNetEvent('vimp_criador:chegou', function() pronto = true if not aberto then tiraCapa() end end)
+
 -- Abrir e fechar -----------------------------------------------------------------------------------------------
 
-fecha = function()
+-- `volta`: o vimp-online ainda vai por o personagem no lugar.
+fecha = function(volta)
     if not aberto then return end
     aberto = false
+    if volta then poeCapa('Entrando no mundo', 30000) end
     fila, ocupado, aviso = {}, false, nil
-    pcall(SetNuiFocus, false, false)
+    pcall(SetNuiFocus, volta == true, false)
     if SetGameKeyboardBlocked then pcall(SetGameKeyboardBlocked, false) end
     prende(false)
     nui({ type = 'fecha' })
+    if not volta then tiraCapa() end
     TriggerEvent('vimp_criador:estado', false)
 end
 
 -- O jogo esta pronto uns 4 s depois de o mundo aparecer: antes disso o VI:MP ainda move o jogador.
 local function mundo()
+    if pronto then return end
     local desde
     while aberto do
         if PlayerPedId() ~= 0 and not GetIsLoadingScreenActive() and IsScreenFadedIn() then
             desde = desde or GetGameTimer()
-            if GetGameTimer() - desde >= 4500 then return end
+            if GetGameTimer() - desde >= 4500 then pronto = true return end
         else
             desde = nil
         end
@@ -540,10 +658,14 @@ local function mundo()
     end
 end
 
-local function abre()
+-- `criado`: o personagem que ele tem e veio mudar.
+local function abre(criado)
     if aberto then return end
     aberto = true
-    e, passo, sel, fila, giro, zoom, aviso, ocupado = novaEscolha(), 1, 1, {}, 0.0, 0.0, nil, true
+    local mudando = type(criado) == 'table'
+    e, passo, sel, fila, giro, zoom, aviso, ocupado = mudando and escolhaDe(criado) or novaEscolha(), 1, 1, {}, 0.0, 0.0, nil, true
+    e.mudando = mudando
+    if not mudando then poeCapa('Preparando a criação do personagem', 90000) end
     TriggerEvent('vimp_criador:estado', true)
     CreateThread(function()
         mundo()
@@ -561,18 +683,12 @@ local function abre()
                 pcall(RenderScriptCams, false, false, 0, true, false, 0)
             end
         end)
-        pedeRosto(false)
+        -- (O corpo dele ja e o da escolha: nada a fazer.)
+        if e.base then ocupado = false else pedeRosto(false) end
         desenha()
-        local pad = GetGamepadButtons and GetGamepadButtons() or 0
+        local p = {}
         while aberto do
-            -- O controle.
-            local b = GetGamepadButtons and GetGamepadButtons() or 0
-            local novos = b & ~pad
-            pad = b
-            for op, bit in pairs({ cima = PAD.cima, baixo = PAD.baixo, esq = PAD.esq, dir = PAD.dir, ok = PAD.ok, volta = PAD.volta }) do
-                if novos & bit ~= 0 then acao(op) end
-            end
-            if b & PAD.lb ~= 0 then acao('gira', -2.0) elseif b & PAD.rb ~= 0 then acao('gira', 2.0) end
+            controle(p)
             Wait(0)
         end
     end)
@@ -600,6 +716,7 @@ local function abre()
                     fecha()
                 end
                 if aberto then e.semRosto = nil end
+                if aberto and nome == 'rosto' then tiraCapa() end
                 desenha()
             else
                 Wait(50)
@@ -612,7 +729,7 @@ RegisterNetEvent('vimp_criador:abrir', abre)
 
 RegisterNetEvent('vimp_criador:resposta', function(ok, texto)
     if not aberto then return end
-    if ok then fecha() else e.resposta = tostring(texto or 'Tente de novo.') end
+    if ok then fecha(true) else e.resposta = tostring(texto or 'Tente de novo.') end
 end)
 
 AddEventHandler('onResourceStop', function(nome)
@@ -620,6 +737,87 @@ AddEventHandler('onResourceStop', function(nome)
     fecha()
     pcall(RenderScriptCams, false, false, 0, true, false, 0)
 end)
+
+-- O ponto do mapa ----------------------------------------------------------------------------------------------
+
+local ponto            -- { x, y, z }
+local marca, blip, medido
+local dentro = false
+
+local function tiraPonto()
+    if marca and DeleteWorldMarker then pcall(DeleteWorldMarker, marca) end
+    if blip and RemoveBlip then pcall(RemoveBlip, Citizen and Citizen.PointerValueIntInitialized and Citizen.PointerValueIntInitialized(blip) or blip) end
+    marca, blip, medido = nil, nil, nil
+end
+
+local function desenhaMarca()
+    if not CreateWorldMarker then return end
+    local ok, achou, chao = pcall(GetGroundZFor_3dCoord, ponto.x, ponto.y, ponto.z + 1.0)
+    achou = ok and achou and math.abs(chao - ponto.z) < 3.0
+    if marca and not achou then return end
+    if marca then pcall(DeleteWorldMarker, marca) end
+    -- markertype_cylinder: o circulo no chao, com uma luz baixa.
+    local fez, id = pcall(CreateWorldMarker, 0x94FDAE17, ponto.x, ponto.y, (achou and chao or ponto.z - 0.9) + 0.05, 0.0, 0.0, 0.0, 2.6, 2.6, 0.45, 'COLOR_PINK', 220)
+    marca, medido = fez and id or nil, achou
+end
+
+local function mostraBlip()
+    if blip or not BlipAddForCoords then return end
+    for _, estilo in ipairs({ 0x733B2524, 0x63351D54 }) do
+        local ok, h = pcall(BlipAddForCoords, estilo, ponto.x, ponto.y, ponto.z)
+        if ok and h and h ~= 0 then
+            blip = h
+            if SetBlipScale then pcall(SetBlipScale, h, 1.0) end
+            if SetBlipCustomName then pcall(SetBlipCustomName, h, 'Mudar personagem') end
+            return
+        end
+    end
+end
+
+local pediu = -10000
+local function mudar()
+    if not dentro or aberto or capa or GetGameTimer() - pediu < 3000 then return end
+    pediu = GetGameTimer()
+    TriggerServerEvent('vimp_criador:mudar')
+end
+
+RegisterCommand('mudarpersonagem', mudar, false)
+if RegisterKeyMapping then RegisterKeyMapping('mudarpersonagem', 'Mudar o personagem, no ponto do mapa', 'keyboard', 'E') end
+
+RegisterNetEvent('vimp_criador:ponto', function(p)
+    tiraPonto()
+    ponto = type(p) == 'table' and { x = p.x + 0.0, y = p.y + 0.0, z = p.z + 0.0 } or nil
+end)
+
+CreateThread(function()
+    local antes
+    while true do
+        local ped, perto = PlayerPedId(), false
+        local espera = 500
+        if ponto and ped ~= 0 and not capa and not aberto then
+            mostraBlip()
+            local c = GetEntityCoords(ped)
+            local d = math.sqrt((c.x - ponto.x) ^ 2 + (c.y - ponto.y) ^ 2)
+            if d < 120.0 and (not marca or (not medido and d < 60.0)) then desenhaMarca()
+            elseif d > 150.0 and marca then pcall(DeleteWorldMarker, marca) marca, medido = nil, nil end
+            perto = d < 1.6 and math.abs(c.z - ponto.z) < 2.5 and not IsEntityDead(ped) and not IsPedInAnyVehicle(ped, false)
+            if d < 15.0 then espera = 100 end
+        end
+        if perto ~= dentro then
+            dentro, antes = perto, nil
+            nui({ type = 'ponto', on = perto })
+        end
+        if dentro then
+            espera = 0
+            local b = GetGamepadButtons and GetGamepadButtons()
+            if b and antes and b & ~antes & PAD.dir ~= 0 then mudar() end
+            antes = b or nil
+        end
+        Wait(espera)
+    end
+end)
+
+AddEventHandler('onResourceStop', function(nome) if nome == GetCurrentResourceName() then tiraPonto() end end)
 
 -- As medidas de cada um -----------------------------------------------------------------------------------------
 

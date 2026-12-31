@@ -61,7 +61,7 @@ Corridas, eventos e colecionaveis so pagam quando o servidor ve o jogador no lug
 
 ### Criacao do personagem
 
-Quem entra pela primeira vez, ou ja jogava e ainda nao tem o seu, abre a criacao (`vimp-criador`): sexo, rosto, corpo, cabelo e roupa. O servidor confere a escolha e guarda junto com o perfil. Depois disso o rosto, o modelo e as medidas nao mudam mais; a roupa e as armas mudam no jogo. So um admin manda refazer, com `/refazerpersonagem <id>`. As barbas e a maquiagem do barbeiro so existem nos dois corpos da historia.
+Quem entra pela primeira vez, ou ja jogava e ainda nao tem o seu, abre a criacao (`vimp-criador`): sexo, rosto, corpo, cabelo e roupa. O servidor confere a escolha e guarda junto com o perfil. Uma capa cobre o jogo desde a entrada ate a criacao, ou o personagem de quem ja tem o seu, estar na tela. A roupa e as armas mudam no jogo; o rosto, o modelo e as medidas, so no circulo **Mudar personagem** do mapa (E, ou direcional para a direita no controle), que comeca pelo personagem atual e pode ser cancelado. Um admin poe o circulo onde estiver com `/pontopersonagem`, e manda alguem criar do zero com `/refazerpersonagem <id>`. Tudo funciona com teclado, mouse e controle; um DualSense sem Steam so com o cliente do Kaliw que tem o patch 0011. As barbas e a maquiagem do barbeiro so existem nos dois corpos da historia.
 
 As listas de rostos e pecas saem de `tools/criador-dados.py`, com os dados do [Kerosene](https://github.com/ACDevkit/Kerosene) (MIT). `lua5.4 tests/criador.lua` confere o caminho todo com um jogo de mentira.
 

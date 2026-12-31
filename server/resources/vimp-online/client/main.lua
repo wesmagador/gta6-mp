@@ -31,7 +31,7 @@ end)
 
 local carried = {}   -- [hash] = true: armas que ja estiveram na mao ou que o servidor devolveu
 local keeps = false  -- o jogo ja tem o personagem
-local meu            -- o personagem criado (vimp-criador): { modelo, refs, roupa }, que nao muda
+local meu            -- o personagem criado (vimp-criador): { modelo, refs, roupa }
 
 local function worldUp()
     local ped = PlayerPedId()
@@ -48,12 +48,14 @@ local function waitFor(ms, ready)
 end
 
 -- O VI:MP poe o jogador em vimp_spawn ate uns 4 s depois de o mundo aparecer; so depois disso e a vez deste.
+local assentou = false
 local function settled()
+    if assentou then return end
     local since
     while true do
         if worldUp() then
             since = since or GetGameTimer()
-            if GetGameTimer() - since >= 4500 then return end
+            if GetGameTimer() - since >= 4500 then assentou = true return end
         else
             since = nil
         end
@@ -84,10 +86,12 @@ local function place(c)
 end
 
 -- O modelo, o rosto exato (refs: o mesmo sorteio do jogo) e a roupa. Devolve se o corpo ficou o certo.
-local function dress(c)
+-- `inteiro`: o rosto tambem, se o modelo ja for o certo.
+local function dress(c, inteiro)
     local model = math.tointeger(tonumber(c.model))
-    if model and model ~= 0 and GetEntityModel(PlayerPedId()) ~= model then
-        if waitFor(10000, function() return SetPlayerModel(PlayerId(), c.model) end) then
+    local outro = model and model ~= 0 and GetEntityModel(PlayerPedId()) ~= model
+    if outro or (inteiro and model and model ~= 0) then
+        if outro and waitFor(10000, function() return SetPlayerModel(PlayerId(), c.model) end) then
             waitFor(15000, function() local s = GetPlayerModelChangeState() return s == 2 or s == -1 end)
         end
         local refs = type(c.criado) == 'table' and c.criado.refs
@@ -110,9 +114,9 @@ local function dress(c)
     return same
 end
 
-local function restore(c)
+local function restore(c, inteiro)
     if type(c.x) == 'number' and type(c.y) == 'number' and type(c.z) == 'number' then place(c) end
-    dress(c)
+    dress(c, inteiro)
     for _, w in ipairs(type(c.weapons) == 'table' and c.weapons or {}) do
         local ok, gave = pcall(GiveWeaponToPed, PlayerPedId(), w)
         if ok and gave then carried[w] = true end
@@ -124,13 +128,15 @@ local function restore(c)
     end
 end
 
-RegisterNetEvent('vimp_online:character', function(c)
+RegisterNetEvent('vimp_online:character', function(c, inteiro)
     CreateThread(function()
         settled()
         keeps, meu = false, nil
         if type(c) == 'table' then
-            local ok, why = pcall(restore, c)
+            local ok, why = pcall(restore, c, inteiro)
             if not ok then print('[online] o personagem nao voltou inteiro: ' .. tostring(why)) end
+            -- (A capa do vimp-criador sai: o que se ve ja e o personagem.)
+            TriggerEvent('vimp_criador:chegou')
             -- (A roupa e lida uma vez por segundo, e leva um pouco a carregar.)
             Wait(4000)
             if type(c.criado) == 'table' then
@@ -138,6 +144,7 @@ RegisterNetEvent('vimp_online:character', function(c)
             end
         end
         keeps = true
+        TriggerEvent('vimp_criador:chegou')
         TriggerServerEvent('vimp_online:restored')
     end)
 end)

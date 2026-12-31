@@ -1,5 +1,6 @@
 -- vimp-criador (server): quem ainda nao tem personagem cria um antes de jogar. Aqui a escolha e conferida; quem guarda e o vimp-online,
--- junto com o perfil. Depois de criado nao se troca: so um admin pode mandar refazer (/refazerpersonagem <id>).
+-- junto com o perfil. Depois de criado, muda-se no ponto do mapa (Ponto), que um admin poe onde estiver com /pontopersonagem; e um admin
+-- pode mandar alguem criar do zero (/refazerpersonagem <id>).
 
 local SOZINHO = 5000 -- cada um cria numa dimensao so dele: SOZINHO + id
 local MAX_PECAS, MAX_REFS = 64, 4096
@@ -10,14 +11,23 @@ for _, nome in ipairs({ 'heads', 'eyes', 'teeth', 'eyelashes', 'eyecaps', 'brows
     for _, antes in ipairs({ '', 'alt', 'proxy' }) do IDENTIDADE[GetHashKey(antes .. nome) & 0xFFFFFFFF] = true end
 end
 
-local criando = {} -- [src] = true
+local PERTO = 6.0 -- m do ponto do mapa, pelo que o servidor sabe do jogador
+local KVP_PONTO = 'ponto'
+
+local criando = {} -- [src] = 'novo', ou 'muda': tem o seu e veio mudar
+local donos = {}   -- [src] = o personagem criado dele
+local ponto = Ponto
+do
+    local x, y, z = tostring(GetResourceKvpString(KVP_PONTO) or ''):match('^(%S+) (%S+) (%S+)$')
+    if tonumber(x) and tonumber(y) and tonumber(z) then ponto = { x = tonumber(x), y = tonumber(y), z = tonumber(z) } end
+end
 local corpos = {}  -- [src] = { altura =, peso =, ... }
 
-local function comeca(src)
+local function comeca(src, criado)
     if not GetPlayerName(src) then return end
-    criando[src] = true
+    criando[src] = criado and 'muda' or 'novo'
     SetPlayerRoutingBucket(src, SOZINHO + src)
-    TriggerClientEvent('vimp_criador:abrir', src)
+    TriggerClientEvent('vimp_criador:abrir', src, criado or false)
 end
 
 local function termina(src)
@@ -35,6 +45,7 @@ AddEventHandler('vimp_criador:comecar', function(src) comeca(src) end)
 
 -- Do vimp-online: este jogador entrou com o personagem dele.
 AddEventHandler('vimp_criador:tem', function(src, criado)
+    donos[src] = criado
     local corpo = LerMedidas(type(criado) == 'table' and criado.corpo, criado.sexo)
     if corpo then mostraCorpo(src, corpo) end
 end)
@@ -44,7 +55,29 @@ RegisterNetEvent('vimp_criador:pronto', function()
     local src = tonumber(source)
     if not src or src <= 0 then return end
     for de, corpo in pairs(corpos) do TriggerClientEvent('vimp_criador:corpo', src, de, corpo) end
-    if criando[src] then TriggerClientEvent('vimp_criador:abrir', src) end
+    TriggerClientEvent('vimp_criador:ponto', src, ponto)
+    if criando[src] then
+        TriggerClientEvent('vimp_criador:abrir', src, criando[src] == 'muda' and donos[src] or false)
+    elseif GetResourceState('vimp-online') ~= 'started' then
+        TriggerClientEvent('vimp_criador:chegou', src)
+    else
+        -- (Quem ja jogava quando so este resource reiniciou: o vimp-online diz se tem personagem.)
+        TriggerEvent('vimp_online:quem', src)
+    end
+end)
+
+-- No circulo do mapa, quem ja tem o seu pede para mudar.
+RegisterNetEvent('vimp_criador:mudar', function()
+    local src = tonumber(source)
+    if not src or criando[src] or not donos[src] or not GetPlayerName(src) then return end
+    local ped = GetPlayerPed(src)
+    local c = ped and ped ~= 0 and GetEntityCoords(ped)
+    if not c or math.sqrt((c.x - ponto.x) ^ 2 + (c.y - ponto.y) ^ 2) > PERTO or math.abs(c.z - ponto.z) > PERTO then return end
+    if (tonumber(GetEntityHealth(ped)) or 0) <= 0 then return end
+    print(('[criador] %s veio mudar o personagem'):format(tostring(GetPlayerName(src))))
+    -- (O vimp-online guarda onde e como ele esta, e para de ler o corpo dele ate acabar.)
+    TriggerEvent('vimp_online:mudando', src)
+    comeca(src, donos[src])
 end)
 
 local function u32(v)
@@ -86,12 +119,14 @@ RegisterNetEvent('vimp_criador:criar', function(dado)
         v = 1, em = os.time(), sexo = dado.sexo, rosto = math.tointeger(tonumber(dado.rosto)), modelo = rosto[3], refs = refs,
         corpo = corpo, fixas = fixas,
     }
+    local mudou = criando[src] == 'muda'
     termina(src)
+    donos[src] = criado
     mostraCorpo(src, corpo)
     TriggerClientEvent('vimp_criador:resposta', src, true)
     -- (Daqui o vimp-online guarda e devolve o jogador ao mundo.)
-    TriggerEvent('vimp_online:criado', src, criado, pecas)
-    print(('[criador] %s criou o personagem (%s, rosto %d)'):format(tostring(GetPlayerName(src)), criado.sexo, criado.rosto))
+    TriggerEvent('vimp_online:criado', src, criado, pecas, mudou)
+    print(('[criador] %s %s o personagem (%s, rosto %d)'):format(tostring(GetPlayerName(src)), mudou and 'mudou' or 'criou', criado.sexo, criado.rosto))
 end)
 
 -- O jogo dele nao conseguiu mostrar a criacao: joga como esta, e ela volta na proxima entrada.
@@ -105,12 +140,19 @@ end)
 
 RegisterNetEvent('vimp_criador:sair', function()
     local src = tonumber(source)
-    if src and criando[src] then DropPlayer(src, 'Você saiu antes de criar o personagem. Entre de novo quando quiser.') end
+    if not src or not criando[src] then return end
+    if criando[src] == 'muda' then
+        -- Desistiu: volta com o que tinha.
+        termina(src)
+        TriggerClientEvent('vimp_criador:resposta', src, true)
+        return TriggerEvent('vimp_online:semCriacao', src)
+    end
+    DropPlayer(src, 'Você saiu antes de criar o personagem. Entre de novo quando quiser.')
 end)
 
 AddEventHandler('playerDropped', function()
     local src = tonumber(source) or 0
-    criando[src] = nil
+    criando[src], donos[src] = nil, nil
     if corpos[src] then mostraCorpo(src, nil) end
 end)
 
@@ -127,12 +169,27 @@ RegisterCommand('refazerpersonagem', function(src, args)
         if src == 0 then print('[criador] ' .. texto) else TriggerClientEvent('chat:addMessage', src, { args = { 'personagem', texto } }) end
     end
     if src ~= 0 and not IsPlayerAceAllowed(src, 'command.refazerpersonagem') then
-        return diz('Seu personagem e definitivo. So um admin pode mandar refazer.')
+        return diz('Para mudar o seu personagem, va ate o ponto Mudar personagem no mapa.')
     end
     local alvo = math.tointeger(tonumber(args[1]))
     if not alvo or not GetPlayerName(alvo) then return diz('Uso: /refazerpersonagem <id do jogador>') end
     if criando[alvo] then return diz('Esse jogador ja esta criando o personagem.') end
+    donos[alvo] = nil
     mostraCorpo(alvo, nil)
     TriggerEvent('vimp_online:refazer', alvo)
     diz(('%s vai criar o personagem de novo.'):format(GetPlayerName(alvo)))
+end, false)
+
+-- Um admin poe o ponto onde esta.
+RegisterCommand('pontopersonagem', function(src)
+    if src == 0 then return print('[criador] Use no jogo, no lugar em que o ponto deve ficar.') end
+    local function diz(texto) TriggerClientEvent('chat:addMessage', src, { args = { 'personagem', texto } }) end
+    if not IsPlayerAceAllowed(src, 'command.pontopersonagem') then return diz('So um admin pode mudar o ponto.') end
+    local ped = GetPlayerPed(src)
+    local c = ped and ped ~= 0 and GetEntityCoords(ped)
+    if not c or (c.x == 0.0 and c.y == 0.0) then return diz('Nao deu para saber onde voce esta. Tente de novo.') end
+    ponto = { x = c.x, y = c.y, z = c.z }
+    SetResourceKvp(KVP_PONTO, ('%.2f %.2f %.2f'):format(c.x, c.y, c.z))
+    TriggerClientEvent('vimp_criador:ponto', -1, ponto)
+    diz('O ponto de mudar o personagem agora fica aqui.')
 end, false)
