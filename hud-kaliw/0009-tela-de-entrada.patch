@@ -1642,18 +1642,18 @@ index 34225e61..1d4e3e64 100644
              badge({2, "190.12.44.7:7788", "Alex", "", 0}, TOP_LEFT);
              kit::LostView lv;
 diff --git a/client/vimp.cpp b/client/vimp.cpp
-index b6ce0eb4..8345c1f7 100644
+index b6ce0eb4..9ae70cfe 100644
 --- a/client/vimp.cpp
 +++ b/client/vimp.cpp
-@@ -11346,6 +11346,8 @@ void tickBody() {
-         ui::g_pauseHud = true;
-         blockGameInput(VH_BLOCK_KEYBOARD);
+@@ -11904,6 +11904,8 @@ void scriptMain() {
+     scriptRegister(g_self, mapWorker);    // the props of resources' map files (mapper.h)
+     while (true) {
+         session::step(nowMs());
++        ui::g_joinHeld = session::g_covered;
++        ui::g_joinFromStory = session::g_given;
+         tick();
+         WAIT(0);
      }
-+    ui::g_joinHeld = session::g_covered;
-+    ui::g_joinFromStory = session::g_given;
-     ui::draw(me, me.valid(), now);
-     if (!ui::g_pauseHud) {
-         for (const auto& c : scripts::drawCommands()) {
 @@ -11923,8 +11925,9 @@ __declspec(dllexport) void gta6_online_join() {
  __declspec(dllexport) void gta6_online_leave() { session::g_leave = true; }
  // 0 the story, 1 on the way to a server, 2 on one, 3 on the way back, 4 the story has yet to be loaded, 5 failed.
