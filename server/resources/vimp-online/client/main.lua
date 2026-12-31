@@ -232,6 +232,68 @@ RegisterNetEvent('vimp_online:profile', function(data)
     })
 end)
 
+-- O HUD do online: aparece com o do jogo --------------------------------------------------------------------------
+
+-- O cliente do Kaliw diz quando, em que canto e abaixo do que (vimp_client_hud_*). Sem ele, o plugin olha o botao.
+local REVEAL_HUD = 0xCF8A4ECA -- INPUT_REVEAL_HUD, a acao do jogo: vale para teclado, Xbox e PlayStation
+local PAD_DOWN = 0x0002
+local HUD_MS = 8000
+local hudTill = 0
+
+local function pressed(by)
+    local paused, focused = IsPauseMenuActive(), IsNuiFocused()
+    print(('[online] HUD pedido por %s (pausa %s, pagina %s)'):format(by, tostring(paused), tostring(focused)))
+    if not paused and not focused then hudTill = GetGameTimer() + HUD_MS end
+end
+
+RegisterCommand('hudonline', function() pressed('tecla') end, false)
+RegisterKeyMapping('hudonline', 'Mostrar nivel, dinheiro e eventos', 'keyboard', 'DOWN')
+
+CreateThread(function()
+    local up, place, shown, last, readAt, askAt = '', nil, false, 0, 0, 0
+    while true do
+        local now = GetGameTimer()
+        if now >= readAt then
+            readAt = now + 100
+            up = GetConvar('vimp_client_hud_up', '')
+            local corner, area = GetConvar('vimp_client_hud_corner', ''), GetConvar('vimp_client_hud_area', '')
+            local money = GetConvar('vimp_client_hud_money', '0') == '1' -- o cliente escondeu o dinheiro do jogo
+            local key = (up ~= '' and 'k' or '') .. '|' .. corner .. '|' .. area .. '|' .. tostring(money)
+            if key ~= place then
+                place = key
+                nui({ type = 'place', client = up ~= '', corner = corner, area = area, money = money })
+            end
+        end
+        local want = up == '1'
+        if up == '' then
+            local ok, hit = pcall(IsControlJustPressed, 0, REVEAL_HUD)
+            if ok and hit and hit ~= 0 then pressed('acao do jogo') end
+            local read, buttons = pcall(GetGamepadButtons)
+            buttons = read and math.tointeger(buttons) or 0
+            if buttons & ~last & PAD_DOWN ~= 0 then pressed('controle') end
+            last = buttons
+            want = now < hudTill and not IsPauseMenuActive()
+        end
+        if want ~= shown then
+            shown = want
+            nui({ type = 'hud', show = want })
+        end
+        if want and now >= askAt then
+            askAt = now + 1000
+            TriggerEvent('vimp_online:hudAsk') -- vimp-seasonal e vimp-freemode respondem
+        end
+        Wait(0)
+    end
+end)
+
+AddEventHandler('vimp_online:hudSeason', function(data)
+    nui({ type = 'season', data = data })
+end)
+
+AddEventHandler('vimp_online:hudEvent', function(data)
+    nui({ type = 'event', data = data })
+end)
+
 RegisterNetEvent('vimp_online:rewardToast', function(data)
     if type(data) ~= 'table' then return end
     nui({

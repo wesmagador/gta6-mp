@@ -95,6 +95,8 @@ local function cl(res, files)
   env.SetNuiFocusKeepInput = function() end
   env.RegisterNUICallback = function(_, f) G.cb = f end
   env.GetGamepadButtons = function() return G.pad end
+  env.RegisterKeyMapping, env.IsPauseMenuActive, env.IsNuiFocused = function() end, function() return false end, function() return G.focus end
+  env.GetConvar, env.IsControlJustPressed = function(_, d) return d end, function() return false end
   env.GetGamepadAxes = function() if G.pad then return table.unpack(G.axes or { 0, 0, 0, 0 }) end end
   env.CreateWorldMarker = function() G.marca = (G.marca or 0) + 1 return G.marca end
   env.DeleteWorldMarker = function() G.marca = G.marca - 1 return true end

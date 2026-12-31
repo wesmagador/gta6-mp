@@ -12,4 +12,6 @@ files {
     'html/index.html',
     'html/style.css',
     'html/app.js',
+    'html/fonts/Hud.ttf',
+    'html/fonts/HudBold.ttf',
 }

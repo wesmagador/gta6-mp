@@ -206,14 +206,17 @@ RegisterNetEvent('vimp_fm:sync', function(data)
         lastEvKey = key
         rebuildEventVisuals()
     end
-    nui({
-        type = 'event',
+end)
+
+-- O HUD do online (vimp-online) pergunta enquanto esta na tela.
+AddEventHandler('vimp_online:hudAsk', function()
+    TriggerEvent('vimp_online:hudEvent', ev and {
         title = ev.title,
         objective = ev.objective,
         remaining = ev.remaining,
         top = ev.top,
         unit = ev.unit,
-    })
+    } or nil)
 end)
 
 RegisterNetEvent('vimp_fm:end', function()
@@ -222,7 +225,6 @@ RegisterNetEvent('vimp_fm:end', function()
     clearMarkers()
     clearBlips()
     clearTarget()
-    nui({ type = 'hideEvent' })
 end)
 
 RegisterNetEvent('vimp_fm:ttStart', function(trial, doTp)

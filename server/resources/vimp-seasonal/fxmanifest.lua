@@ -6,10 +6,3 @@ description 'Eventos sazonais e tematicos (GTA Online) para VI:MP: Halloween, Fe
 
 client_script 'client/main.lua'
 server_script 'server/main.lua'
-
-ui_page 'html/index.html'
-files {
-    'html/index.html',
-    'html/style.css',
-    'html/app.js',
-}

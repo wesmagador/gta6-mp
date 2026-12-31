@@ -1,66 +1,61 @@
+@font-face { font-family: 'Hud'; font-weight: 500; src: url('fonts/Hud.ttf'); }
+@font-face { font-family: 'Hud'; font-weight: 700; src: url('fonts/HudBold.ttf'); }
+
 * { box-sizing: border-box; margin: 0; padding: 0; }
+/* 1rem = 16 px em 1080p; acompanha a altura da tela. */
+html { font-size: 1.4815vh; }
 html, body {
   width: 100%; height: 100%; overflow: hidden; background: transparent;
-  font-family: "Segoe UI", system-ui, sans-serif; color: #f6f8fa;
+  font-family: 'Hud', sans-serif; font-weight: 500; line-height: 1.25; color: #fff;
   pointer-events: none; user-select: none;
+  --edge: #15181f;
+  --soft: #d5d6de;
+  --pink: #f4a9c4; --aqua: #6fe8d2; --purple: #a07cff; --green: #90e08a;
 }
+b { font-weight: 700; }
 .hidden { display: none !important; }
 
-#bar {
-  position: fixed; bottom: 24px; right: 24px;
-  display: flex; align-items: center; gap: 12px;
-  padding: 8px 14px; border-radius: 12px;
-  background: rgba(14, 16, 26, 0.78);
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  box-shadow: 0 6px 20px rgba(0,0,0,0.4);
-  backdrop-filter: blur(6px);
-}
-.rank-wrap {
-  display: flex; flex-direction: column; align-items: center; gap: 4px;
-}
-.rank-num {
-  width: 34px; height: 34px; border-radius: 50%;
-  background: linear-gradient(135deg, #3b82f6, #1d4ed8);
-  border: 2px solid #93c5fd;
-  display: flex; align-items: center; justify-content: center;
-  font-weight: 900; font-size: 15px;
-}
-.rp-track {
-  width: 38px; height: 4px; border-radius: 99px;
-  background: rgba(255,255,255,0.18); overflow: hidden;
-}
-.rp-fill {
-  height: 100%; width: 0%; background: #60a5fa;
-  transition: width 0.25s ease;
-}
-.cash {
-  font-size: 18px; font-weight: 800; color: #4ade80;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.3px;
-}
-.bonus {
-  margin-top: 2px; font-size: 10px; font-weight: 900; letter-spacing: 0.8px;
-  color: #ffd166; text-transform: uppercase;
-}
+/* As pecas do HUD do jogo: circulo escuro com icone colorido, barra reta com contorno, placa sem cabecalho */
+.ic { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; display: grid; place-items: center; background: #2d2d2d; border: 0.1875rem solid var(--edge); color: var(--c); }
+.ic svg { width: 60%; height: 60%; fill: currentColor; }
+.ic .cut { fill: #2d2d2d; }
+.pink { --c: var(--pink); } .aqua { --c: var(--aqua); } .purple { --c: var(--purple); } .green { --c: var(--green); }
+.plate { display: flex; align-items: center; gap: 0.75rem; padding: 0.625rem 0.875rem 0.625rem 0.625rem; border-radius: 0.5rem; background: rgba(28, 28, 36, 0.72); }
+.body { flex: 1; min-width: 0; }
+.plate p, .row span { color: var(--soft); font-size: 0.875rem; }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 0.75rem; }
+.row b:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row span, #evTime { flex: none; font-variant-numeric: tabular-nums; }
+.track { height: 0.5rem; margin-top: 0.3125rem; background: rgba(45, 45, 45, 0.9); border: 0.0625rem solid var(--edge); }
+#rpFill { height: 100%; width: 0; background: var(--purple); transition: width 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
 
-#toast {
-  position: fixed; bottom: 92px; right: 24px;
-  padding: 10px 14px; border-radius: 10px;
-  background: rgba(14, 16, 26, 0.9);
-  border-left: 4px solid #4ade80;
-  box-shadow: 0 8px 24px rgba(0,0,0,0.45);
-  min-width: 220px;
-}
-.toast-reason { font-size: 12px; color: #cbd5e1; font-weight: 600; }
-.toast-vals { font-size: 15px; font-weight: 800; color: #4ade80; margin-top: 2px; }
-.toast-tag { font-size: 10px; font-weight: 900; color: #ffd166; margin-top: 3px; letter-spacing: 0.6px; }
+/* So com o HUD do jogo */
+#hud { opacity: 0; transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1); }
+.show #hud { opacity: 1; }
 
-#lvlBanner {
-  position: fixed; top: 24%; left: 50%; transform: translateX(-50%);
-  padding: 16px 32px; border-radius: 14px; text-align: center;
-  background: linear-gradient(135deg, rgba(20, 26, 48, 0.94), rgba(14, 18, 32, 0.9));
-  border: 2px solid #ffd166;
-  box-shadow: 0 12px 36px rgba(0,0,0,0.55);
-}
-.lvl-sub { font-size: 13px; font-weight: 800; color: #ffd166; letter-spacing: 2px; }
-.lvl-big { font-size: 40px; font-weight: 900; color: #fff; margin-top: 2px; }
+/* No alto a direita, com o centro a 36 px em 1080p; sem o cliente do Kaliw, abaixo do painel de FPS e da lista azul */
+#money { position: fixed; right: 1.0625rem; top: 37.5vh; height: 1.625rem; display: flex; align-items: center; gap: 0.5rem; text-shadow: 0 0.0625rem 0.1875rem rgba(0, 0, 0, 0.85); font-variant-numeric: tabular-nums; }
+.client #money { top: 1.4375rem; }
+#money .ic { width: 1.625rem; height: 1.625rem; border-width: 0.125rem; }
+/* O cliente escondeu o dinheiro do jogo: o do servidor fica no lugar dele (1080p: disco de raio 16 a 50 px da direita e 46 do topo) */
+.money #money { right: 2.125rem; top: 1.875rem; height: 2rem; gap: 0.625rem; font-size: 1.6875rem; line-height: 1; }
+.money #money .ic { width: 2rem; height: 2rem; }
+
+/* Nivel, evento e festivo: no canto do painel do servidor, depois do que ja houver la (--used) */
+#stack { position: fixed; width: 20rem; display: flex; flex-direction: column; gap: 0.375rem; }
+[data-corner^='t'] #stack { top: calc(var(--used, 0.105) * 100vh + 1vh); }
+[data-corner^='b'] #stack { bottom: calc(var(--used, 0.06) * 100vh + 1vh); flex-direction: column-reverse; }
+[data-corner$='l'] #stack { left: 1.0625rem; }
+[data-corner$='r'] #stack { right: 1.0625rem; }
+#bonus { margin-top: 0.25rem; color: var(--green); }
+#evTime { color: var(--pink); }
+#evTop { white-space: pre-wrap; }
+
+/* Recompensa e nivel novo: aparecem sozinhos, na hora */
+#toast { position: fixed; top: 3rem; left: 50%; transform: translateX(-50%); min-width: 14rem; max-width: 24rem; }
+#toast #tTag { color: var(--green); }
+#lvlBanner { position: fixed; top: 27vh; left: 50%; transform: translateX(-50%); padding: 0.875rem 1.75rem 0.875rem 0.875rem; }
+#lvlBanner .ic { width: 4rem; height: 4rem; }
+#lvlBig { font-size: 2.25rem; line-height: 1.1; }
+
+@media (prefers-reduced-motion: reduce) { #hud, #rpFill { transition: none; } }
